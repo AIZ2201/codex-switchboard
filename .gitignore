@@ -1,0 +1,22 @@
+# Only reviewed source files and documentation belong in this repository.
+# Keep local auth, vaults, logs, configuration and built VSIX files untracked.
+/*
+!/.gitignore
+!/README.md
+!/build.py
+!/dashboard.js
+!/extension.js
+!/inline.js
+!/package.json
+!/pinned.js
+!/quota.js
+!/sandbox.js
+!/store.ps1
+!/test-cancel.js
+!/test-dashboard.js
+!/test-inline.js
+!/test-lock.js
+!/test-resume.js
+!/test-sandbox.js
+!/test-window.js
+!/test.js

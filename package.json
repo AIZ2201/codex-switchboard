@@ -1,0 +1,44 @@
+{
+  "name": "codex-global-switch",
+  "displayName": "Codex Switchboard",
+  "description": "在原窗口独立切换 Codex 账号，或让多个窗口跟随全局账号。",
+  "version": "0.6.2",
+  "repository": { "type": "git", "url": "https://github.com/AIZ2201/codex-switchboard.git" },
+  "publisher": "local-tools",
+  "engines": { "vscode": "^1.95.0" },
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "activationEvents": ["*"],
+  "capabilities": {"untrustedWorkspaces":{"supported":false}},
+  "contributes": {
+    "configuration": {
+      "title": "Codex Switchboard",
+      "properties": {
+        "codexGlobal.refreshMinutes": {"type":"integer","minimum":0,"maximum":120,"default":5,"scope":"application","description":"前台窗口自动刷新当前账号的间隔（分钟），0 关闭。"},
+        "codexGlobal.lowPercent": {"type":"integer","minimum":0,"maximum":100,"default":10,"scope":"application","description":"任一额度剩余不高于此百分比时提醒。0 关闭提醒。"},
+        "codexGlobal.priority": {"type":"array","items":{"type":"string","pattern":"^[A-Z]$"},"default":[],"uniqueItems":true,"scope":"application","description":"账号优先顺序，例如 [\"B\",\"A\"]。未指定的按添加顺序排在后面。"}
+      }
+    },
+    "views":{"explorer":[{"id":"codexGlobal.accounts","name":"Codex 账号与额度","when":"codexGlobal.ready","collapsed":true}]},
+    "menus":{"view/title":[
+      {"command":"codexGlobal.refreshAll","when":"view == codexGlobal.accounts","group":"navigation@1"},
+      {"command":"codexGlobal.priority","when":"view == codexGlobal.accounts","group":"navigation@2"},
+      {"command":"codexGlobal.add","when":"view == codexGlobal.accounts && !codexGlobal.independent","group":"navigation@3"}
+    ]},
+    "commands": [
+      {"command":"codexGlobal.add","title":"Codex: 添加并切换到新账号","icon":"$(add)"},
+      {"command":"codexGlobal.priority","title":"Codex: 调整账号优先级","icon":"$(list-ordered)"},
+      {"command":"codexGlobal.refreshAll","title":"Codex: 刷新全部账号额度","icon":"$(refresh)"},
+      {"command":"codexGlobal.cancel","title":"Codex: 取消独立窗口切换","enablement":"codexGlobal.opening"},
+      {"command":"codexGlobal.pin","title":"Codex: 在当前窗口独立切换账号"},
+      {"command":"codexGlobal.sandbox","title":"Codex: 检查独立窗口 Windows 沙箱","enablement":"codexGlobal.independent"},
+      {"command":"codexGlobal.follow","title":"Codex: 当前窗口恢复跟随全局账号"},
+      {"command":"codexGlobal.usage","title":"Codex: 查看账号与额度"},
+      {"command":"codexGlobal.choose","title":"Codex: 切换账号"},
+      {"command":"codexGlobal.toggle","title":"Codex: 切换到另一个账号"}
+    ],
+    "keybindings": [
+      {"command":"codexGlobal.toggle","key":"ctrl+alt+shift+g","when":"codexGlobal.ready"}
+    ]
+  }
+}
