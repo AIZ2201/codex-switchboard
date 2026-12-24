@@ -1,62 +1,54 @@
 # Codex Switchboard
 
-Switch between ChatGPT accounts in the Codex extension for VS Code on Windows. Keep most windows on a shared account, or choose a different account for one window without opening another copy of the project.
+[简体中文](README.zh-CN.md) · [Privacy and local data](PRIVACY.md) · [Changes](CHANGELOG.md)
 
-This is an unofficial companion extension. It has a Chinese user interface. Each account retains its own usage limits.
+Keep your current VS Code project open while switching ChatGPT accounts in Codex. Use one account across several windows, or switch a single window and leave the others alone.
 
-## Install from source
+**Windows x64** · **English / 简体中文** · **MIT**
 
-You need Windows, Windows PowerShell, VS Code 1.95 or later, the official Codex extension (`openai.chatgpt`), and Python 3 for packaging. Use a trusted local workspace with file-based ChatGPT sign-in. In-place switching depends on the Windows Codex executable and extension activation order. Remote SSH, WSL and custom CLI setups are outside the supported workflow.
+An independent extension by AIZ2201. Unaffiliated with OpenAI. Each account keeps its own limits.
 
-1. Clone this repository, open PowerShell in its root, and run `py -3 build.py`.
-2. In VS Code, run **Extensions: Install from VSIX...** and select `codex-switchboard.vsix`. Reload the window if prompted.
-3. Sign in to Codex. In Explorer, open **Codex 账号与额度** to see account slots, remaining quota and reset times.
-4. From a window following the global account, run **Codex: 添加并切换到新账号** and complete the browser sign-in. Use only accounts you are authorized to use.
+![Illustration of account recommendations using sample usage data](media/overview.png)
 
-The extension ID remains `local-tools.codex-global-switch` for compatibility with earlier installations.
+## Before you start
 
-### How local paths are resolved
+- Use a trusted local folder in VS Code 1.95 or newer, the [official Codex extension](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt) and file-based ChatGPT authentication. Windows PowerShell must be permitted to run the bundled helper. Independent mode uses directory junctions on a local filesystem such as NTFS.
+- This build targets Windows x64. Remote workspaces, WSL mode and custom CLI executables are unsupported.
+- If upgrading from `local-tools.codex-global-switch`, disable or uninstall the old extension in every profile before enabling this one. Keep your Codex home. Both extensions use the same account store and command IDs. Older versions do not support gaps in account letters.
+- Use accounts you control. **Local conversations and some settings are shared.** Only switch between accounts permitted to access the same data. Never run simultaneous turns in one thread.
 
-The build script reads the files next to itself and writes the VSIX there. You do not need to edit any drive letters or usernames. At runtime the extension locates the Codex executable through VS Code's installed extension directory. It uses the current user's `CODEX_HOME` or falls back to `.codex` in their home directory. Independent homes are created under `%LOCALAPPDATA%\CodexWindowAccounts`.
+## First switch
 
-Windows PowerShell must be allowed to run the bundled `store.ps1` under your organization's policy. Independent mode requires a local filesystem supporting directory junctions, such as NTFS. If startup order cannot be confirmed, keep VS Code logging at Info level and follow the retry or return-to-global prompt before sending messages.
+1. Sign in through Codex. Open **Explorer → Codex Accounts and Usage**. The first login appears as A.
+2. Save your work and finish Codex turns, debugging and terminal tasks before reloading. In a global window, choose **Codex: Add and Switch to a New Account**. Sign in to a different account in the browser.
+3. Click an account in Explorer or use **Ctrl+Alt+Shift+G**. Confirm the account in the status bar after reload. If activation cannot be confirmed, retry or follow the global account before sending messages.
 
-## Choose which windows switch
-
-Save your work and finish any running Codex turns, terminals and debugging sessions before switching. Switching can reload VS Code.
-
-| Action | Command or shortcut |
+| Goal | Action |
 | --- | --- |
-| Choose an account | Codex: 切换账号 |
-| Switch to another account | Ctrl+Alt+Shift+G |
-| Use a separate account in this window | Codex: 在当前窗口独立切换账号 |
-| Rejoin the global account | Codex: 当前窗口恢复跟随全局账号 |
-| Update quota snapshots | Codex: 刷新全部账号额度 |
-| Diagnose Windows sandbox setup | Codex: 检查独立窗口 Windows 沙箱 |
+| Switch across regular windows | Choose **Switch globally**. Reload the other global windows when prompted. |
+| Switch this project window only | Run **Codex: Switch Account for This Window**. Your VS Code profile stays in place. |
+| Rejoin global switching | Run **Codex: Follow the Global Account**. Fully quitting VS Code also resets the in-place selection. |
+| Compare limits | Run **Codex: Refresh Usage for All Accounts**. This creates independent local sign-in copies for other accounts. |
+| Remove a saved login | Close independent windows and CLI sessions using it. From a global window, switch away from that account, then run **Codex: Remove a Saved Account** and confirm. |
 
-Other windows following the global account may need to reload after a switch. Independent windows keep their selected account while active. Fully quitting VS Code clears the in-place window selection. Conversation history and some local resources are shared so you can resume work. Avoid running two turns in the same conversation at once. Use separate Windows users if you need private, isolated histories.
+![Illustration of a single-window switch in the Chinese interface](media/switch.png)
 
-## Settings
+## Usage and preferences
 
-- `codexGlobal.refreshMinutes` controls how often the foreground window checks the active account. Default 5 minutes. Set to 0 to disable periodic checks.
-- `codexGlobal.lowPercent` sets the low-quota warning threshold. Default 10 percent. Set to 0 to disable warnings.
-- `codexGlobal.priority` sets the complete preference order, for example `["B", "C", "A"]`. Unlisted accounts follow in the order they were added.
+The panel shows remaining percentages and the next reset when available. A recommendation uses the first fresh, non-low account in your priority order. Switching requires your choice. Stale snapshots can be refreshed manually.
 
-## Local data and privacy
+- `codexGlobal.refreshMinutes` defaults to 5. Zero disables periodic refresh. Startup, manual and switch checks can still run.
+- `codexGlobal.lowPercent` defaults to 10. Zero disables notifications.
+- `codexGlobal.priority` accepts a full order such as `["C", "A", "B"]`. The menu promotes one account at a time. Removing an account preserves other letters. A later login may reuse a vacant letter.
 
-Codex Switchboard reads and updates the active Codex sign-in file. Treat `auth.json` in your Codex home and in independent window homes as sensitive. Saved account backups use Windows DPAPI for the current user (`codex-global-switch.dpapi`). Other processes running as the same Windows user may be able to access this data.
+## Troubleshooting
 
-Quota checks use the Codex app server. The quota cache stores percentages, time windows and timestamps. No keys or account files are needed in this repository. Keep sign-in files, vaults, session logs, usage caches and local configuration out of commits and issue reports.
+In-place switching depends on the Codex extension's activation order and VS Code log format. Use Info logging if activation cannot be confirmed. The separate legacy window uses its own VS Code profile. For sandbox issues run **Codex: Check Windows Sandbox for This Window**. Check approval settings in Codex separately.
 
-## Local checks
+See [privacy and cleanup](PRIVACY.md) before sharing logs. Report issues on [GitHub](https://github.com/AIZ2201/codex-switchboard/issues) without account files or tokens.
 
-With a recent Node.js version, run the following in PowerShell from the repository root.
+## Build from source
 
-```powershell
-foreach ($test in 'test.js','test-cancel.js','test-dashboard.js','test-inline.js','test-sandbox.js','test-window.js') {
-    node $test
-    if ($LASTEXITCODE) { throw "Failed $test" }
-}
-```
+On Windows x64 with Python 3, Node.js 22+ and npm, run `py -3 build.py`. The script runs the pinned VSCE packager and writes the VSIX to `marketplace`. Install via **Extensions: Install from VSIX...**. Run `node test-remove.js` and `node test-locale.js` from the repository root to exercise the account and language checks with synthetic data.
 
-For the two additional conversation checks, pass the path to a compatible Codex executable as the first argument to `node test-resume.js` and `node test-lock.js`. These checks use temporary homes and a loopback mock model provider.
+[MIT license](LICENSE)

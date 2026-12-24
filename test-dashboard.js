@@ -1,3 +1,4 @@
+require('./locale').setLanguage('zh-cn');
 'use strict';
 const assert=require('node:assert/strict');
 const {summarize,order,countdown}=require('./dashboard');

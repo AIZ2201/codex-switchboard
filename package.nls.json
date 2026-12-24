@@ -1,0 +1,17 @@
+{
+  "description": "Switch Codex accounts for one window or across VS Code, compare usage limits and resume local threads on Windows x64.",
+  "view": "Codex Accounts and Usage",
+  "add": "Codex: Add and Switch to a New Account",
+  "priority": "Account preference order, for example [\"B\",\"A\"]. Other slots follow in alphabetical order.",
+  "refreshAll": "Codex: Refresh Usage for All Accounts",
+  "cancel": "Codex: Cancel Window Switch",
+  "pin": "Codex: Switch Account for This Window",
+  "sandbox": "Codex: Check Windows Sandbox for This Window",
+  "follow": "Codex: Follow the Global Account",
+  "usage": "Codex: View Accounts and Usage",
+  "choose": "Codex: Switch Account",
+  "toggle": "Codex: Switch to Another Account",
+  "remove": "Codex: Remove a Saved Account",
+  "refreshMinutes": "Refresh the active account in the focused window every N minutes. Set to 0 to disable periodic refresh.",
+  "lowPercent": "Notify when any usage window has this percentage or less remaining. Set to 0 to disable alerts."
+}

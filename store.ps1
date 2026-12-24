@@ -37,6 +37,25 @@ function Get-PinHome([string]$letter) {
     $key=[BitConverter]::ToString($hash,0,8).Replace('-','').ToLowerInvariant()
     return Join-Path $env:LOCALAPPDATA "CodexWindowAccounts\$key\$letter\home"
 }
+
+# Check each parent, including a junction hiding an otherwise ordinary home.
+function Assert-SlotPath([string]$dir) {
+    for ($i=0;$i -lt 4;$i++) {
+        if (Test-Path -LiteralPath $dir) {
+            $item=Get-Item -Force -LiteralPath $dir
+            if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'changed'}
+        }
+        $dir=Split-Path -Parent $dir
+    }
+}
+function Assert-NotInUse([string]$dir) {
+    if (![IO.Directory]::Exists($dir)) {return}
+    foreach ($file in [IO.Directory]::EnumerateFiles($dir,'switchboard-*.window')) {
+        if ([IO.Path]::GetFileName($file) -cmatch '^switchboard-(\d+)\.window$') {
+            if (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue) {throw 'inuse'}
+        }
+    }
+}
 $locks=@()
 try {
     foreach($name in 'codex-global-switch.lock','auth.lock','auth.json.lock'){
@@ -59,10 +78,10 @@ try {
     }
     if ($Action -eq 'list') {Write-Output (($slots -join '')+'|');return}
     if ($Action -eq 'reuse' -or $Action -eq 'sync' -or $Action -eq 'switch') {
-        if (!$state.B) {throw 'changed'}
+
         if ($Action -eq 'switch') {
             if ($Expected -cne ($slot+'|'+$state.revision)) {throw 'changed'}
-            if (!$Target) {$Target=if ($slot -eq 'A') {'B'} else {'A'}}
+            if (!$Target) {$Target=$slots | Where-Object {$_ -cne $slot} | Select-Object -First 1}
             if ($Target -cnotin $slots -or $Target -ceq $slot) {throw 'changed'}
             $letters=@($slot,$Target)
         } else {
@@ -127,16 +146,58 @@ try {
     }
     if ($Action -eq 'status') {Write-Output ("{0}|{1}" -f $slot,$state.revision);return}
     if ($Expected -cne ($slot+'|'+$state.revision)) {throw 'changed'}
+    if ($Action -eq 'remove') {
+        # Never reassign a surviving letter or remove the active auth.json.
+        if ($Target -cnotmatch '^[A-Z]$' -or $Target -cnotin $slots -or $Target -ceq $slot) {throw 'changed'}
+        $dir=Get-PinHome $Target
+        Assert-SlotPath $dir
+        Assert-NotInUse $dir
+        $paths=@((Join-Path $HomePath "codex-switch-usage-$Target.json"))
+        if ([IO.Directory]::Exists($dir)) {
+            foreach ($name in 'auth.lock','auth.json.lock') {
+                $locks+=[IO.File]::Open((Join-Path $dir $name),'OpenOrCreate','ReadWrite','None')
+            }
+            $file=Join-Path $dir 'auth.json'
+            $paths+=@((Join-Path $dir 'codex-switch.sync'),$file)
+            if ([IO.File]::Exists($file)) {
+                $localRaw=[IO.File]::ReadAllText($file,$enc)
+                if ((Identify-Login $localRaw) -cne (Identify-Login $state.$Target)) {throw 'wrongslot'}
+            }
+        }
+        foreach ($p in $paths) {
+            if ((Test-Path -LiteralPath $p) -and
+                ((Get-Item -Force -LiteralPath $p).Attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint))) {throw 'changed'}
+        }
+        if ([IO.File]::ReadAllText($active,$enc) -cne $raw) {throw 'changed'}
+        Assert-NotInUse $dir
+        # Delete only these switcher files. If cleanup fails the vault remains retryable.
+        foreach ($p in $paths) {if ([IO.File]::Exists($p)) {[IO.File]::Delete($p)}}
+        $state.psobject.Properties.Remove($Target)
+        $state.revision=[guid]::NewGuid().ToString('N')
+        Save-Vault
+        Write-Output ($slot+'|'+$state.revision)
+        return
+    }
     $state.$slot=$raw
     if ($Action -eq 'add') {
         if ($slots.Count -ge 26) {throw 'changed'}
         $second=[IO.File]::ReadAllText((Join-Path $LoginDir 'auth.json'),$enc)
         $newId=Identify-Login $second
         foreach($key in $slots){if ((Identify-Login $state.$key) -ceq $newId) {throw 'duplicate'}}
-        $Target=[string][char](65+$slots.Count)
-        if ($Target -cin $slots) {throw 'changed'}
+        $Target=$null
+        foreach ($n in 65..90) {
+            $letter=[string][char]$n
+            if ($letter -cin $slots) {continue}
+            $dir=Get-PinHome $letter
+            Assert-SlotPath $dir
+            if ([IO.File]::Exists((Join-Path $dir 'auth.json')) -or [IO.File]::Exists((Join-Path $dir 'codex-switch.sync'))) {continue}
+            Assert-NotInUse $dir
+            $Target=$letter
+            break
+        }
+        if (!$Target) {throw 'changed'}
         $state | Add-Member -NotePropertyName $Target -NotePropertyValue $second
-    } elseif ($Action -ne 'switch' -or !$state.B) {throw 'changed'}
+    } elseif ($Action -ne 'switch' -or $slots.Count -lt 2) {throw 'changed'}
     $next=$Target
     $state.revision=[guid]::NewGuid().ToString('N')
     Save-Vault
@@ -145,7 +206,7 @@ try {
     Write-Output ($next+'|'+$state.revision)
 } catch {
     $reason=$_.Exception.Message
-    if ($reason -notin 'format','unknown','duplicate','changed','wrongslot','signedout','conflict') {$reason='locked'}
+    if ($reason -notin 'format','unknown','duplicate','changed','wrongslot','signedout','conflict','inuse') {$reason='locked'}
     Write-Output ('error|'+$reason)
     exit 1
 } finally {foreach($lock in $locks){$lock.Dispose()}}

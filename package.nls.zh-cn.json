@@ -1,0 +1,17 @@
+{
+  "description": "在 VS Code 中为单个窗口或全局切换 Codex 账号，查看剩余额度并继续本地对话。适用于 Windows x64。",
+  "view": "Codex 账号与额度",
+  "add": "Codex: 添加并切换到新账号",
+  "priority": "账号优先顺序，例如 [\"B\",\"A\"]。未指定的按字母顺序排在后面。",
+  "refreshAll": "Codex: 刷新全部账号额度",
+  "cancel": "Codex: 取消独立窗口切换",
+  "pin": "Codex: 在当前窗口独立切换账号",
+  "sandbox": "Codex: 检查独立窗口 Windows 沙箱",
+  "follow": "Codex: 当前窗口恢复跟随全局账号",
+  "usage": "Codex: 查看账号与额度",
+  "choose": "Codex: 切换账号",
+  "toggle": "Codex: 切换到另一个账号",
+  "remove": "Codex: 移除已保存的账号",
+  "refreshMinutes": "前台窗口自动刷新当前账号的间隔（分钟），0 关闭。",
+  "lowPercent": "任一额度剩余不高于此百分比时提醒。0 关闭提醒。"
+}

@@ -9,14 +9,14 @@ async function start(fixed,usage){
   let watch;
   const mocks={
     vscode:{
-      env:{},StatusBarAlignment:{Right:1},
+      env:{language:'zh-cn'},StatusBarAlignment:{Right:1},
       window:{createStatusBarItem:()=>bar,showWarningMessage:async()=>{warnings++;}},
       workspace:{getConfiguration:()=>({get:()=>false})},
       extensions:{getExtension:()=>({extensionPath:'mock'})},
       commands:{registerCommand(k,fn){commands[k]=fn;},executeCommand(){}}
     },
     './quota':{query:async()=>{usage.push(account[0]);return {at:Date.now(),windows:[]}},describe:()=>''},
-    'node:fs':{existsSync:p=>p.endsWith('auth.json')||exists,watchFile:(_,opts,cb)=>{watch=cb;},
+    'node:fs':{writeFileSync(){},existsSync:p=>p.endsWith('auth.json')||exists,watchFile:(_,opts,cb)=>{watch=cb;},
       promises:{writeFile:async()=>{},rename:async()=>{}}},
     'node:child_process':{execFile:(_,args,opts,cb)=>{checks++;
       if(args.includes('switch'))account=args[args.indexOf('-Target')+1]+'|'+'b'.repeat(32);

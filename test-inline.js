@@ -8,7 +8,7 @@ const root=path.join(tmp,'root'),dir=pin.layout(root,'B').dir;
 const log=path.join(tmp,'logs','window1','exthost');
 const calls=[];
 let saved;
-const ctx={storageUri:{},logUri:{fsPath:path.join(log,'extension')},workspaceState:{
+const ctx={extension:{id:'AIZ2201.codex-switchboard'},storageUri:{},logUri:{fsPath:path.join(log,'extension')},workspaceState:{
   get:()=>saved,update:async(k,value)=>{saved=value;}
 }};
 const v={extensions:{getExtension:()=>({isActive:false})},workspace:{getConfiguration:()=>({get:()=>false})},
@@ -30,11 +30,11 @@ const start=()=>inline.start(v,ctx,root);
     await start().switchTo('B');
     assert.deepEqual(calls,['workbench.action.closeAuxiliaryBar','workbench.action.reloadWindow']);
     const logText='Extension host with pid '+process.pid+' started\n';
-    const first='_doActivateExtension local-tools.codex-global-switch,';
+    const first='_doActivateExtension aiz2201.codex-switchboard,';
     const second='_doActivateExtension openai.chatgpt,';
     fs.writeFileSync(path.join(log,'exthost.log'),logText+second+first);
     assert.equal(await start().finish(),false);
-    fs.writeFileSync(path.join(log,'exthost.log'),logText+first+second);
+    fs.writeFileSync(path.join(log,'exthost.log'),logText+first.replace("aiz2201","AIZ2201")+second);
     assert.equal(await start().finish(),true);
     assert.equal(process.env.CODEX_HOME,dir);
     assert.equal(process.env.CODEX_SQLITE_HOME,root);

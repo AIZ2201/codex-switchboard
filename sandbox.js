@@ -1,4 +1,5 @@
 'use strict';
+const {t}=require('./locale');
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
@@ -27,8 +28,8 @@ async function upgrade(root,dir){
   const config=path.join(dir,'config.toml'),stamp=path.join(dir,'codex-switch.inherit.json');
   const source=path.join(root,'config.toml');
   if(![config,stamp,source].every(f=>fs.existsSync(f)))return false;
-  if((await p.realpath(dir)).toLowerCase()===(await p.realpath(root)).toLowerCase())throw Error('独立目录无效');
-  for(const f of [config,stamp,dir])if((await p.lstat(f)).isSymbolicLink())throw Error('独立配置路径异常');
+  if((await p.realpath(dir)).toLowerCase()===(await p.realpath(root)).toLowerCase())throw Error(t('Invalid independent home','独立目录无效'));
+  for(const f of [config,stamp,dir])if((await p.lstat(f)).isSymbolicLink())throw Error(t('Unexpected configuration path','独立配置路径异常'));
   const current=await p.readFile(config),next=preferNative(current);
   if(current.equals(next)||!current.equals(await p.readFile(source)))return false;
   const manifest=await p.readFile(stamp),meta=JSON.parse(manifest.toString('utf8'));
@@ -39,7 +40,7 @@ async function upgrade(root,dir){
   try{
     await p.writeFile(a,next,{flag:'wx'});
     await p.writeFile(b,JSON.stringify(meta),{flag:'wx'});
-    if(!current.equals(await p.readFile(config))||!manifest.equals(await p.readFile(stamp)))throw Error('配置已变化，请重试。');
+    if(!current.equals(await p.readFile(config))||!manifest.equals(await p.readFile(stamp)))throw Error(t('Configuration changed. Try again.','配置已变化，请重试。'));
     await p.rename(a,config);
     await p.rename(b,stamp);
     return true;
@@ -63,7 +64,7 @@ function readiness(cli,home,cwd){
       done=true;clearTimeout(timer);lines.close();child.stdin.end();
       if(child.exitCode===null)child.kill();
       if(status)resolve(status);
-      else reject(Error('无法读取沙箱状态，请检查官方 Codex 扩展版本。'));
+      else reject(Error(t('Unable to check the sandbox. Check the installed Codex version.','无法读取沙箱状态，请检查官方 Codex 扩展版本。')));
     }
     child.on('error',()=>finish());child.on('close',()=>finish());
     child.stdin.on('error',()=>finish());

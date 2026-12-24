@@ -1,3 +1,4 @@
+require('./locale').setLanguage('zh-cn');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const pin=require('./pinned');
