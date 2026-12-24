@@ -2,13 +2,13 @@
 
 [简体中文](README.zh-CN.md) · [Privacy and local data](PRIVACY.md) · [Changes](CHANGELOG.md)
 
-Keep your current VS Code project open while switching ChatGPT accounts in Codex. Use one account across several windows, or switch a single window and leave the others alone.
+Compare usage across ChatGPT accounts and switch accounts in Codex without changing projects. You can switch globally or select an account for one VS Code window without affecting other windows.
 
 **Windows x64** · **English / 简体中文** · **MIT**
 
 An independent extension by AIZ2201. Unaffiliated with OpenAI. Each account keeps its own limits.
 
-![Illustration of account recommendations using sample usage data](media/overview.png)
+![Remaining 5-hour and weekly allowances for three sample accounts, with account B recommended](media/overview.png)
 
 ## Before you start
 
@@ -26,12 +26,12 @@ An independent extension by AIZ2201. Unaffiliated with OpenAI. Each account keep
 | Goal | Action |
 | --- | --- |
 | Switch across regular windows | Choose **Switch globally**. Reload the other global windows when prompted. |
-| Switch this project window only | Run **Codex: Switch Account for This Window**. Your VS Code profile stays in place. |
+| Switch this project window only | Run **Codex: Switch Account for This Window**. After the window reloads, you can resume your local conversation with the same VS Code profile. |
 | Rejoin global switching | Run **Codex: Follow the Global Account**. Fully quitting VS Code also resets the in-place selection. |
 | Compare limits | Run **Codex: Refresh Usage for All Accounts**. This creates independent local sign-in copies for other accounts. |
 | Remove a saved login | Close independent windows and CLI sessions using it. From a global window, switch away from that account, then run **Codex: Remove a Saved Account** and confirm. |
 
-![Illustration of a single-window switch in the Chinese interface](media/switch.png)
+![Switching the current window to account B while account A remains the global account](media/switch.png)
 
 ## Usage and preferences
 
