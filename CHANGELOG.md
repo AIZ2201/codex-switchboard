@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.1
+
+- Fixed the reset countdown in the accounts panel. It now shows the time remaining until the next reset.
+- Replaced the illustrations with VS Code screenshots using sample data. Both guides now explain how to read allowances, switch a single window, and share feedback.
+
 ## 0.7.0
 
 - Added English and Simplified Chinese commands, status messages and account details.

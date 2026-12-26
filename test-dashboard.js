@@ -10,6 +10,7 @@ const rows=()=>summarize(slots,s=>samples[s],{low:10,minutes:5,priority:['C','B'
 const recommended=()=>rows().find(r=>r.recommended)?.slot;
 assert.deepEqual(order(slots,['B','B','Z']),['B','A','C']);
 assert.equal(recommended(),'A');
+assert.match(rows().find(r=>r.slot==='A').desc,/最近重置 10分$/);
 assert.ok(rows()[1].low);
 samples.C=q(11,88);
 assert.equal(recommended(),'C');

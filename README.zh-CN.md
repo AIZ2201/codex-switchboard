@@ -2,13 +2,29 @@
 
 [English](README.md) · [隐私和本地数据](PRIVACY.md) · [更新记录](CHANGELOG.md)
 
-Codex Switchboard 支持在 VS Code 中对比多个 ChatGPT 账号的剩余额度，并在同一项目中切换 Codex 账号。可全局切换，也可仅切换当前窗口的账号。各账号的使用额度独立计算。
+一次跨模块重构还没完成，当前账号的 Codex 额度却快用完了。如果你有多个 ChatGPT 账号，怎样查看各个账号还剩多少额度，并在换用另一个账号后继续刚才的对话？
+
+Codex Switchboard 把已添加的账号列在 VS Code 资源管理器的 **Codex 账号与额度** 面板中。切换前，你可以对比各账号在 5 小时和每周两个周期内的剩余额度。切换后，窗口重载，你可以在同一项目中继续原来的本地对话。
+
+如果同时打开了多个 VS Code 窗口，你可以全局切换账号，也可以只为其中几个窗口单独指定账号。
+
+例如，日常修改和代码审查优先使用 Plus 账号。若要让 Codex 持续运行测试并修复问题，直到全部测试通过，可以只将这个窗口切换到支持 Persistent（持续模式）的 Pro 账号。其他窗口继续使用 Plus。此后即使切换全局账号，这个窗口仍会使用 Pro。
+
+各账号的额度独立计算。扩展会根据你设定的优先级和剩余额度推荐账号，由你确认是否切换。
 
 **Windows x64** · **简体中文 / English** · **MIT**
 
-本扩展由 AIZ2201 独立开发，与 OpenAI 无隶属关系。命令、通知和额度面板使用 VS Code 的界面语言。
+本扩展由 [AIZ2201](https://github.com/AIZ2201) 独立开发，与 OpenAI 无隶属关系。命令、通知和额度面板使用 VS Code 的界面语言。
 
-![三个示例账号的 5 小时额度和每周额度剩余比例，推荐账号为 B](media/overview.zh-CN.png)
+设计参考了 [AgentPool](https://github.com/TranHoaiHung/agent-pool) 的账号优先级设置，以及 [QuotaCrew](https://github.com/erkanpulat/quotacrew-codex-account-switcher) 在 Windows 上监控额度和恢复对话的方式。
+
+## 查看各账号的剩余额度
+
+面板中的百分比表示**剩余**额度。例如，下图中账号 A 的 5 小时额度还剩 26%，每周额度还剩 18%。「最近重置 47分」表示距离这两项额度中较早的一次重置还有 47 分钟。
+
+![三个示例账号的 5 小时和每周剩余额度，当前推荐账号 A，账号 C 额度较低](media/overview.zh-CN.png)
+
+*图中为示例数据。账号 A 正在使用，账号 C 已触发低额度提醒。*
 
 ## 使用条件与注意事项
 
@@ -31,7 +47,13 @@ Codex Switchboard 支持在 VS Code 中对比多个 ChatGPT 账号的剩余额�
 | 对比额度 | 运行 **Codex: 刷新全部账号额度**，这会为其他账号在本机创建独立登录副本。 |
 | 移除已保存的账号 | 先关闭使用目标账号的独立窗口和 CLI，再将全局账号切到其他账号。运行 **Codex: 移除已保存的账号**，选择编号并确认。 |
 
-![当前窗口切换至账号 B，全局账号仍为 A](media/switch.zh-CN.png)
+### 仅切换当前窗口的账号
+
+假设两个窗口都在使用全局账号 A。要让 `api-tests` 单独使用 B，在该窗口中运行 **Codex: 在当前窗口独立切换账号**，选择 B 并确认重载。该窗口会保留原有的 VS Code 配置和本地对话，`web-client` 窗口的账号不变。
+
+![左侧 web-client 跟随全局账号 A，右侧 api-tests 独立使用账号 B](media/switch.zh-CN.png)
+
+*左侧的 `web-client` 跟随全局账号 A；右侧的 `api-tests` 独立使用账号 B。*
 
 ## 额度和优先级
 
@@ -45,7 +67,13 @@ Codex Switchboard 支持在 VS Code 中对比多个 ChatGPT 账号的剩余额�
 
 原窗口模式依赖扩展启动顺序和 VS Code 日志格式。启动顺序无法确认时，可检查日志级别是否为 Info。旧模式的独立窗口使用另一份 VS Code 配置。遇到沙箱提示时，运行 **Codex: 检查独立窗口 Windows 沙箱**，审批模式仍在 Codex 中设置。
 
-提交问题前请阅读[隐私和清理说明](PRIVACY.md)。请勿在 [GitHub 反馈](https://github.com/AIZ2201/codex-switchboard/issues)中附上登录文件和令牌。
+## 开发初衷与反馈
+
+我经常同时打开几个 VS Code 窗口。一个项目需要换账号时，我希望能接着原来的对话继续工作，也希望其他窗口里的任务不受影响。Codex Switchboard 最初就是我为自己的这套工作习惯定制的工具。
+
+如果你有不同的使用习惯，或是某一步操作不够方便，欢迎在 [GitHub Issues](https://github.com/AIZ2201/codex-switchboard/issues) 分享你的使用场景和改进建议。发现 Bug 也欢迎直接指出。请尽量附上 VS Code 和插件版本、复现步骤、预期结果和实际表现。
+
+分享截图或日志前，请先阅读[隐私和清理说明](PRIVACY.md)，遮盖个人信息。请勿上传登录文件或令牌。
 
 ## 从源码构建
 

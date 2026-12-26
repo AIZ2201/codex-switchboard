@@ -2,13 +2,29 @@
 
 [简体中文](README.zh-CN.md) · [Privacy and local data](PRIVACY.md) · [Changes](CHANGELOG.md)
 
-Compare usage across ChatGPT accounts and switch accounts in Codex without changing projects. You can switch globally or select an account for one VS Code window without affecting other windows.
+You’re halfway through a refactor that spans several modules, and you’re close to your Codex limit. If you have more than one ChatGPT account, how do you check what’s left on each and switch without starting the conversation over?
+
+Codex Switchboard lists your accounts under **Codex Accounts and Usage** in the VS Code Explorer. Compare the remaining 5-hour and weekly allowances before you switch. Once the window reloads, you can continue the same local conversation in the same project.
+
+You can switch accounts globally or choose a separate account for any number of windows.
+
+For example, you might use Plus for everyday edits and code reviews. For a longer task, like running a test suite and fixing failures until it passes, switch just that window to a Pro account with Persistent mode. Your other windows stay on Plus. Even if you change the global account later, that window stays on Pro.
+
+Each account keeps its own limits. Switchboard recommends an account based on your priority order and remaining usage. You decide when to switch.
 
 **Windows x64** · **English / 简体中文** · **MIT**
 
-An independent extension by AIZ2201. Unaffiliated with OpenAI. Each account keeps its own limits.
+Developed independently by [AIZ2201](https://github.com/AIZ2201). Unaffiliated with OpenAI. Commands, notifications, and the usage panel follow your VS Code display language.
 
-![Remaining 5-hour and weekly allowances for three sample accounts, with account B recommended](media/overview.png)
+The design draws on [AgentPool](https://github.com/TranHoaiHung/agent-pool) for account priorities and [QuotaCrew](https://github.com/erkanpulat/quotacrew-codex-account-switcher) for usage tracking and conversation resumption on Windows.
+
+## Compare remaining allowances
+
+The percentages show how much you have **left**. In the example below, account A has 26% of its 5-hour allowance and 18% of its weekly allowance left. “Resets in 47m” tells you when the first of those two limits will reset.
+
+![Sample 5-hour and weekly allowances: A is recommended and C is running low](media/overview.png)
+
+*Sample data: A is active, and C has triggered a low allowance warning.*
 
 ## Before you start
 
@@ -31,7 +47,13 @@ An independent extension by AIZ2201. Unaffiliated with OpenAI. Each account keep
 | Compare limits | Run **Codex: Refresh Usage for All Accounts**. This creates independent local sign-in copies for other accounts. |
 | Remove a saved login | Close independent windows and CLI sessions using it. From a global window, switch away from that account, then run **Codex: Remove a Saved Account** and confirm. |
 
-![Switching the current window to account B while account A remains the global account](media/switch.png)
+### Switch accounts in just one window
+
+Suppose both windows use the global account, A. In `api-tests`, run **Codex: Switch Account for This Window**, choose B, and confirm the reload. The window keeps its VS Code profile and local conversations. The `web-client` window stays on A.
+
+![The web-client window follows global account A while api-tests uses B independently](media/switch.png)
+
+*On the left, `web-client` follows the global account, A. On the right, `api-tests` uses B independently.*
 
 ## Usage and preferences
 
@@ -45,7 +67,13 @@ The panel shows remaining percentages and the next reset when available. A recom
 
 In-place switching depends on the Codex extension's activation order and VS Code log format. Use Info logging if activation cannot be confirmed. The separate legacy window uses its own VS Code profile. For sandbox issues run **Codex: Check Windows Sandbox for This Window**. Check approval settings in Codex separately.
 
-See [privacy and cleanup](PRIVACY.md) before sharing logs. Report issues on [GitHub](https://github.com/AIZ2201/codex-switchboard/issues) without account files or tokens.
+## Why I built this and how to give feedback
+
+I often have several VS Code windows open. When I switch accounts for one project, I want to pick up the same conversation and leave the work in my other windows alone. I originally built Codex Switchboard for that workflow.
+
+If you use Codex differently or find a step awkward, I’d love to hear what you’re trying to do and what would make it easier. Suggestions and bug reports are welcome on [GitHub Issues](https://github.com/AIZ2201/codex-switchboard/issues). For bugs, please include your VS Code and extension versions, steps to reproduce, what you expected, and what happened.
+
+Before sharing screenshots or logs, read the [privacy and cleanup guide](PRIVACY.md) and remove personal details. Never post sign-in files or tokens.
 
 ## Build from source
 

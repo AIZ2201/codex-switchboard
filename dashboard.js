@@ -17,7 +17,7 @@ function summarize(slots,get,settings,now=Date.now()){
       windows.every(w=>Number.isFinite(w.left)&&(!w.reset||w.reset>now));
     const low=fresh&&windows.some(w=>w.left<=settings.low);
     const reset=Math.min(...windows.map(w=>w.reset).filter(t=>t>now));
-    const remaining=fresh&&isFinite(reset)?t(' · Resets in ',' · 最近重置 ')+countdown(reset):'';
+    const remaining=fresh&&isFinite(reset)?t(' · Resets in ',' · 最近重置 ')+countdown(reset-now):'';
     const desc=quota.describe(q)+(q&&!fresh?t(' · Stale',' · 旧数据'):low?t(' · Low',' · 低额度'):'')+remaining;
     return {slot,low,fresh,desc,detail:quota.describe(q,true),reset};
   });
