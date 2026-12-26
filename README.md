@@ -2,15 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Privacy and local data](PRIVACY.md) · [Changes](CHANGELOG.md)
 
-You’re halfway through a refactor that spans several modules, and you’re close to your Codex limit. If you have more than one ChatGPT account, how do you check what’s left on each and switch without starting the conversation over?
+Codex Switchboard lets you switch Codex accounts in VS Code and pick up the same local conversation after the window reloads.
 
-Codex Switchboard lists your accounts under **Codex Accounts and Usage** in the VS Code Explorer. Compare the remaining 5-hour and weekly allowances before you switch. Once the window reloads, you can continue the same local conversation in the same project.
-
-You can switch accounts globally or choose a separate account for any number of windows.
-
-For example, you might use Plus for everyday edits and code reviews. For a longer task, like running a test suite and fixing failures until it passes, switch just that window to a Pro account with Persistent mode. Your other windows stay on Plus. Even if you change the global account later, that window stays on Pro.
-
-Each account keeps its own limits. Switchboard recommends an account based on your priority order and remaining usage. You decide when to switch.
+Open **Codex Accounts and Usage** in the Explorer to compare your accounts’ remaining allowances. Switch accounts for the current window or change the global account. Windows with a dedicated account keep it when the global account changes.
 
 **Windows x64** · **English / 简体中文** · **MIT**
 
@@ -57,7 +51,7 @@ Suppose both windows use the global account, A. In `api-tests`, run **Codex: Swi
 
 ## Usage and preferences
 
-The panel shows remaining percentages and the next reset when available. A recommendation uses the first fresh, non-low account in your priority order. Switching requires your choice. Stale snapshots can be refreshed manually.
+Each account has its own limits. Switchboard checks accounts in your preferred order and recommends the first one with up-to-date usage data and no low allowance warning. You decide whether to switch. You can refresh outdated figures manually.
 
 - `codexGlobal.refreshMinutes` defaults to 5. Zero disables periodic refresh. Startup, manual and switch checks can still run.
 - `codexGlobal.lowPercent` defaults to 10. Zero disables notifications.
@@ -67,11 +61,11 @@ The panel shows remaining percentages and the next reset when available. A recom
 
 In-place switching depends on the Codex extension's activation order and VS Code log format. Use Info logging if activation cannot be confirmed. The separate legacy window uses its own VS Code profile. For sandbox issues run **Codex: Check Windows Sandbox for This Window**. Check approval settings in Codex separately.
 
-## Why I built this and how to give feedback
+## Background and feedback
 
-I often have several VS Code windows open. When I switch accounts for one project, I want to pick up the same conversation and leave the work in my other windows alone. I originally built Codex Switchboard for that workflow.
+I wrote Switchboard for my own projects. I usually use Plus for edits and code reviews. Sometimes I switch to Pro to run a long test suite in Persistent mode. I wanted to choose the account that fit the task without having to explain the project all over again.
 
-If you use Codex differently or find a step awkward, I’d love to hear what you’re trying to do and what would make it easier. Suggestions and bug reports are welcome on [GitHub Issues](https://github.com/AIZ2201/codex-switchboard/issues). For bugs, please include your VS Code and extension versions, steps to reproduce, what you expected, and what happened.
+Suggestions and bug reports are welcome on [GitHub Issues](https://github.com/AIZ2201/codex-switchboard/issues). If you find a bug, please include steps to reproduce it and the versions of VS Code and Switchboard you’re using.
 
 Before sharing screenshots or logs, read the [privacy and cleanup guide](PRIVACY.md) and remove personal details. Never post sign-in files or tokens.
 

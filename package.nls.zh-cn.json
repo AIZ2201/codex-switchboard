@@ -1,5 +1,5 @@
 {
-  "description": "在 VS Code 中为单个窗口或全局切换 Codex 账号，查看剩余额度并继续本地对话。适用于 Windows x64。",
+  "description": "在 VS Code 中对比多个 Codex 账号的剩余额度，支持全局或单窗口切换。切换后可继续原来的本地对话。适用于 Windows x64。",
   "view": "Codex 账号与额度",
   "add": "Codex: 添加并切换到新账号",
   "priority": "账号优先顺序，例如 [\"B\",\"A\"]。未指定的按字母顺序排在后面。",
