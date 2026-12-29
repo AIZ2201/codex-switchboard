@@ -28,7 +28,7 @@ async function confirmOrder(ctx){
       if(first>=0&&second>=0)return first<second;
     }finally{await handle.close();}
   }
-  throw Error(t('Cannot confirm activation order. Check VS Code logging or use the legacy window','无法确认扩展启动顺序，请检查 VS Code 日志级别或使用旧模式'));
+  throw Error(t('Cannot confirm activation order. Check VS Code logging','无法确认扩展启动顺序，请检查 VS Code 日志级别'));
 }
 
 // The log directory identifies this window within this run of VS Code. Do not

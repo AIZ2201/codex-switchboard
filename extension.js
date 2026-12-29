@@ -18,7 +18,7 @@ const vault = path.join(root, 'codex-global-switch.dpapi');
 const win = v.window;
 const reasons = {
   inuse:t('Close all windows using this account and retry.','请先关闭使用此账号的独立窗口，再重试。'),
-  conflict:t('Both sign-ins changed. Sync paused to preserve both copies. Sign in separately to resolve the conflict.','两边登录都已改变，已停止同步，未覆盖冲突的登录。请使用独立登录模式重新验证。'),
+  conflict:t('Both sign-ins changed. Sync paused to preserve both copies. Check the sign-in in each window before retrying.','两边登录都已改变，已停止同步，未覆盖冲突的登录。请核对各窗口的登录状态后再试。'),
   signedout:t('The independent window signed out. Sign in again to continue.','独立窗口已退出登录。为避免自动恢复已退出的账号，请重新验证。'),
   wrongslot:t('The browser login does not match the selected account.','登录的账号和选中的账号不一致。请核对浏览器账号。'),
   duplicate:t('This account is already saved. Choose a different ChatGPT account.','这个账号已保存。请在浏览器中选择另一个 ChatGPT 账号。'),
@@ -115,8 +115,6 @@ exports.activate=ctx=>{
   const hasVault=fs.existsSync(vault);
   let state=(!hasVault && fs.existsSync(path.join(home,'auth.json')))?'A|':'';
   let busy=false,stale=false,pending=false,disposed=false;
-  let opening;
-  function cancel(){opening?.abort();}
   let diagnosing=false;
   async function checkSandbox(){
     if(!mode.dir||unconfirmed||checking)return win.showInformationMessage(t('Check from a window with a confirmed independent account.','请在已确认账号的原窗口独立模式中检查。'));
@@ -133,11 +131,6 @@ exports.activate=ctx=>{
       const reason=status==='updateRequired'?t('needs an update','需要更新'):t('is not set up','尚未配置');
       return win.showWarningMessage(t('Windows sandbox for '+fixed+' ','独立账号 '+fixed+' 的 Windows 沙箱')+reason+t('. Complete Windows setup in the Codex panel. Chat may work without project write access.','。请在 Codex 面板完成 Windows 设置。聊天可用不代表能写入项目。'));
     }finally{diagnosing=false;}
-  }
-  function setOpening(controller){
-    opening=controller;
-    v.commands.executeCommand('setContext','codexGlobal.opening',!!opening);
-    if(!disposed)render();
   }
   const sampleFile=slot=>path.join(root,'codex-switch-usage-'+slot+'.json');
   const get=slot=>{
@@ -158,7 +151,8 @@ exports.activate=ctx=>{
     const letters=(await store('list')).split('|')[0];
     slots=[...letters];
   }
-  const details=()=>rows().map(k=>k.slot+(k.recommended?t(' (recommended)','（推荐）'):'')+t(' remaining · ',' 剩余 · ')+k.detail).join('\n');
+  const accountLabel=slot=>slot+quota.planSuffix(get(slot));
+  const details=()=>rows().map(k=>k.label+(k.recommended?t(' (recommended)','（推荐）'):'')+t(' remaining · ',' 剩余 · ')+k.detail+(k.fresh?'':t(' · Refresh needed',' · 待刷新'))).join('\n');
   async function priority(first){
     const ordered=dashboard.order(slots,settings().priority);
     const slot=first||await win.showQuickPick(ordered,{title:t('Move an account to the top and keep the others in order','选择优先使用的账号 · 其余账号保持相对顺序')});
@@ -258,16 +252,14 @@ exports.activate=ctx=>{
     redraw();
     if(unconfirmed)return;
     if(checking){bar.text=t('$(sync~spin) Codex · Checking account','$(sync~spin) Codex · 核对账号');bar.command='codexGlobal.follow';bar.show();return;}
-    bar.command=opening?'codexGlobal.cancel':'codexGlobal.choose';
-    if(opening){
-      bar.text=t('$(close) Cancel window switch','$(close) 取消独立切换');
-      bar.tooltip=t('Cancel and keep the original window and account','点击取消，保留原窗口和原账号');
-      bar.show();return;
-    }
+    bar.command='codexGlobal.choose';
     bar.text=busy?'$(sync~spin) Codex':stale?t('$(refresh) Codex · Reload required','$(refresh) Codex · 需重载'):state?'$(account) Codex · '+state[0]:t('$(account) Codex · Switch','$(account) Codex · 切换');
     if(fixed&&!busy&&!stale)bar.text=state?t('$(pin) Codex · Window ','$(pin) Codex · 独立 ')+fixed:t('$(sync~spin) Codex · Checking account','$(sync~spin) Codex · 核对账号');
     bar.tooltip=details()+t('\nSwitch account · Ctrl+Alt+Shift+G','\n切换账号 · Ctrl+Alt+Shift+G');
-    if(state&&!busy&&!stale&&get(state[0]))bar.text+=' · '+quota.describe(get(state[0]));
+    if(state&&!busy&&!stale){
+      const sample=get(state[0]);
+      if(sample)bar.text+=quota.planSuffix(sample)+' · '+quota.describe(sample);
+    }
     bar.show();
   }
   function reload(){return v.commands.executeCommand('workbench.action.reloadWindow');}
@@ -295,18 +287,23 @@ exports.activate=ctx=>{
       if(fixed&&action==='add')throw Error(t('Add accounts from a window that follows the global account.','请从跟随全局的窗口添加账号。'));
       let adding=!fixed&&(slots.length===1||action==='add');
       let next=selected||slots[(slots.indexOf(now[0])+1)%slots.length];
-      const title=adding?t('Add and switch to a new account','添加并切换到新账号'):slots.length>2?t('Switch global account…','全局切换账号…'):t('Switch global account to ','全局切换到账号 ')+next;
+      const title=adding?t('Add and switch to a new account','添加并切换到新账号'):slots.length>2?t('Switch global account…','全局切换账号…'):t('Switch global account to ','全局切换到账号 ')+accountLabel(next);
       async function pickSlot(label,allowCurrent){
         if(selected)return selected;
         const items=rows().filter(r=>allowCurrent||r.slot!==now[0]).map(r=>({
-          label:t('Account ','账号 ')+r.slot+(r.recommended?t(' · Recommended',' · 推荐'):'')+(r.slot===now[0]?t(' · Current',' · 当前'):''),
+          label:t('Account ','账号 ')+r.label+(r.recommended?t(' · Recommended',' · 推荐'):'')+(r.slot===now[0]?t(' · Current',' · 当前'):''),
           description:r.desc,detail:r.detail,slot:r.slot
         }));
         if(items.length===1)return items[0].slot;
         return (await win.showQuickPick(items,{title:label}))?.slot;
       }
-      if(pinOnly||fixed&&toggle)return await openPinned(!!legacy);
+      if(usageOnly){
+        await v.commands.executeCommand('codexGlobal.accounts.focus');
+        return await refresh();
+      }
+      if(pinOnly||fixed&&toggle)return await switchHere();
       async function switchHere(){
+        if(legacy)return follow();
         if(adding)throw Error(t('Add another account in a global window first.','请先在全局窗口添加另一个账号。'));
         if(!mode.id)throw Error(t('Open a local project in a regular window.','请从普通窗口打开本地项目。'));
         const slot=await pickSlot(t('Which account should this window use?','当前窗口独立使用哪个账号？'),!fixed);
@@ -320,19 +317,6 @@ exports.activate=ctx=>{
         await store('verify',slot,dir);
         await mode.switchTo(slot);
       }
-      async function openPinned(separate=false){
-        if(!separate&&!legacy)return switchHere();
-        if(adding)throw Error(t('Add another account in a global window first.','请先在全局窗口添加另一个账号。'));
-        const slot=await pickSlot(t('Open with an independent account','固定账号打开本项目 · 不跟随全局切换'),!fixed);
-        if(slot){
-          try{await pin.open(v,ctx,root,slot,store,setOpening);}
-          catch(e){
-            if(e.name!=='AbortError')throw e;
-            if(!disposed)win.showInformationMessage(t('Window switch cancelled. The original account is unchanged.','已取消独立切换，原窗口和账号保持不变。'));
-          }
-          finally{setOpening(undefined);}
-        }
-      }
       if(selected){
         const pick=await win.showQuickPick([
           ...!fixed&&selected!==now[0]?[{label:t('Switch globally to ','全局切换到 ')+selected}]:[],
@@ -340,37 +324,29 @@ exports.activate=ctx=>{
           {label:t('Make first choice','设为第一优先账号'),priority:true},
           {label:t('Refresh all accounts','刷新全部账号额度'),all:true},
           ...!fixed&&selected!==now[0]?[{label:t('$(trash) Remove saved account…','$(trash) 移除已保存的账号…'),remove:true}]:[]
-        ],{title:t('Account ','账号 ')+selected+' · '+quota.describe(get(selected),true)});
+        ],{title:t('Account ','账号 ')+accountLabel(selected)+' · '+quota.describe(get(selected),true)});
         if(!pick)return;
         if(pick.remove)return await removeSaved(now,selected);
         if(pick.priority)return await priority(selected);
         if(pick.all)return await refreshAll();
-        if(pick.pin)return await openPinned();
+        if(pick.pin)return await switchHere();
       }else if(!toggle&&!action){
-        const pick=usageOnly?{usage:true}:await win.showQuickPick([
-          ...fixed?[]:[{label:title,description:t('Current account ','当前账号 ')+now[0]}],
+        const pick=await win.showQuickPick([
+          ...fixed?[]:[{label:title,description:t('Current account ','当前账号 ')+accountLabel(now[0])}],
           ...adding||legacy?[]:[{label:t('$(pin) Switch only this window','$(pin) 当前窗口独立切换账号'),description:t('Reload in place and keep your VS Code setup','原窗口重载，保留 VS Code 环境'),pin:true}],
           ...mode.slot?[{label:t('$(sync) Follow the global account','$(sync) 当前窗口恢复跟随全局账号'),follow:true}]:[],
-          ...adding?[]:[{label:t('$(empty-window) Open separate window (legacy)','$(empty-window) 另开隔离窗口（旧模式）'),description:t('Use a separate VS Code environment and optional browser login','独立 VS Code 环境，可单独验证登录'),separate:true}],
-          {label:t('$(graph) Accounts and usage','$(graph) 账号与额度面板'),description:t('Refresh this account and see recommendations and reset times','刷新当前账号，查看推荐和重置倒计时'),usage:true},
           {label:t('$(refresh) Refresh all accounts','$(refresh) 刷新全部账号额度'),all:true},
           {label:t('$(list-ordered) Set account priority','$(list-ordered) 调整账号优先级'),priority:true},
           ...fixed||slots.length<2?[]:[{label:t('$(trash) Remove saved account…','$(trash) 移除已保存的账号…'),remove:true}],
           ...fixed||adding||slots.length>=26?[]:[{label:t('$(add) Add and switch to a new account','$(add) 添加并切换到新账号'),add:true}]
-        ],{title:fixed?t('Codex · Window account ','Codex · 固定账号 ')+fixed:t('Codex · Global account','Codex · 本机全局账号')});
+        ],{title:fixed?t('Codex · Window account ','Codex · 固定账号 ')+accountLabel(fixed):t('Codex · Global account','Codex · 本机全局账号')});
         if(!pick)return;
         if(pick.remove)return await removeSaved(now);
         if(pick.priority)return await priority();
         if(pick.all)return await refreshAll();
         if(pick.add)adding=true;
         if(pick.follow)return await follow();
-        if(pick.separate)return await openPinned(true);
-        if(pick.pin)return await openPinned();
-        if(pick.usage){
-          await v.commands.executeCommand('codexGlobal.accounts.focus');
-          await refresh();
-          return;
-        }
+        if(pick.pin)return await switchHere();
       }
       if(adding&&slots.length>=26)throw Error(t('You can save up to 26 accounts.','已达到 26 个账号上限。'));
       if(!adding&&!selected&&slots.length>2){
@@ -429,13 +405,12 @@ exports.activate=ctx=>{
     fs.watchFile(loginFile,{interval:2000,persistent:false},syncLogin);
     ctx.subscriptions.push({dispose:()=>{clearTimeout(syncTimer);fs.unwatchFile(loginFile,syncLogin);}});
   }
-  ctx.subscriptions.push(bar,{dispose:()=>{disposed=true;cancel();fs.unwatchFile(vault,watch);}},
+  ctx.subscriptions.push(bar,{dispose:()=>{disposed=true;fs.unwatchFile(vault,watch);}},
     v.commands.registerCommand('codexGlobal.sandbox',()=>checkSandbox().catch(e=>win.showErrorMessage(e.message))),
     v.commands.registerCommand('codexGlobal.remove',()=>choose(false,false,false,null,'remove')),
     v.commands.registerCommand('codexGlobal.add',()=>choose(false,false,false,null,'add')),
     v.commands.registerCommand('codexGlobal.priority',()=>choose(false,false,false,null,'priority')),
     v.commands.registerCommand('codexGlobal.refreshAll',()=>choose(false,false,false,null,'all')),
-    v.commands.registerCommand('codexGlobal.cancel',cancel),
     v.commands.registerCommand('codexGlobal.pin',()=>choose(false,false,true)),
     v.commands.registerCommand('codexGlobal.usage',()=>choose(false,true)),
     v.commands.registerCommand('codexGlobal.choose',()=>choose(false)),
@@ -480,7 +455,7 @@ exports.activate=ctx=>{
     if(hasVault){await checkChange();render();}
     if(!ctx.globalState||!state||busy||disposed||stale)return;
     const cached=get(state[0]);
-    if(mode.pending||fixed||cached?.revision!==state||Date.now()-cached.at>300000)refresh().catch(()=>{});
+    if(mode.pending||fixed||!cached?.planType||cached?.revision!==state||Date.now()-cached.at>300000)refresh().catch(()=>{});
   }
   if(mode.pending){initial().catch(e=>win.showErrorMessage(e.message));return;}
   return initial();

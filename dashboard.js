@@ -18,8 +18,9 @@ function summarize(slots,get,settings,now=Date.now()){
     const low=fresh&&windows.some(w=>w.left<=settings.low);
     const reset=Math.min(...windows.map(w=>w.reset).filter(t=>t>now));
     const remaining=fresh&&isFinite(reset)?t(' · Resets in ',' · 最近重置 ')+countdown(reset-now):'';
-    const desc=quota.describe(q)+(q&&!fresh?t(' · Stale',' · 旧数据'):low?t(' · Low',' · 低额度'):'')+remaining;
-    return {slot,low,fresh,desc,detail:quota.describe(q,true),reset};
+    const desc=quota.describe(q,false,now)+(q&&!fresh?t(' · Stale',' · 旧数据'):low?t(' · Low',' · 低额度'):'')+remaining;
+    const label=slot+quota.planSuffix(q);
+    return {slot,label,low,fresh,desc,detail:quota.describe(q,true,now),reset};
   });
   const best=rows.find(row=>row.fresh&&!row.low);
   if(best)best.recommended=true;
@@ -33,10 +34,10 @@ function attach(v,ctx,read,choose){
     getTreeItem:row=>{
       const {current,independent}=read();
       const active=row.slot===current;
-      const item=new v.TreeItem(t('Account ','账号 ')+row.slot+(active?(independent?t(' · This window',' · 独立使用中'):t(' · Global',' · 全局使用中')):'')+(row.recommended?t(' · Recommended',' · 推荐'):''));
+      const item=new v.TreeItem(t('Account ','账号 ')+row.label+(active?(independent?t(' · This window',' · 独立使用中'):t(' · Global',' · 全局使用中')):'')+(row.recommended?t(' · Recommended',' · 推荐'):''));
       item.iconPath=new v.ThemeIcon(row.low?'warning':active?'check':row.recommended?'star-full':'account');
       item.description=row.desc;
-      item.tooltip=row.detail+t('\nClick for account actions','\n点击选择操作');
+      item.tooltip=row.label+' · '+row.detail+t('\nClick for account actions','\n点击选择操作');
       item.command={command:'codexGlobal.account',title:t('Account actions','账号操作'),arguments:[row.slot]};
       return item;
     }

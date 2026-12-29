@@ -1,10 +1,9 @@
 {
-  "description": "Compare Codex usage across accounts and switch globally or per window without losing your local conversation. Windows x64.",
+  "description": "Compare Codex plans and remaining usage across accounts and switch globally or per window without losing your local conversation. Windows x64.",
   "view": "Codex Accounts and Usage",
   "add": "Codex: Add and Switch to a New Account",
   "priority": "Account preference order, for example [\"B\",\"A\"]. Other slots follow in alphabetical order.",
   "refreshAll": "Codex: Refresh Usage for All Accounts",
-  "cancel": "Codex: Cancel Window Switch",
   "pin": "Codex: Switch Account for This Window",
   "sandbox": "Codex: Check Windows Sandbox for This Window",
   "follow": "Codex: Follow the Global Account",

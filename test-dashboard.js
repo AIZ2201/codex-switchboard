@@ -25,8 +25,10 @@ const v={EventEmitter:class{fire(){}},TreeItem:class{constructor(label){this.lab
   window:{registerTreeDataProvider(id,p){provider=p;}},
   commands:{registerCommand(id,fn){command=fn;}}};
 require('./dashboard').attach(v,{subscriptions:[]},()=>({rows:rows(),current:'B',independent:true}),(...args)=>{chosen=args.at(-1);})();
+samples.B.planType='plus';
 const items=provider.getChildren().map(r=>provider.getTreeItem(r));
-assert.match(items[1].label,/独立使用中/);
+assert.match(items[1].label,/账号 B · Plus · 独立使用中/);
+assert.match(items[1].tooltip,/B · Plus/);
 command(...items[0].command.arguments);
 assert.equal(chosen,'C');
 console.log('PASS dashboard labels and account actions');

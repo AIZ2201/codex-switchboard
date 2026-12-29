@@ -4,7 +4,7 @@
 
 Codex Switchboard lets you switch Codex accounts in VS Code and pick up the same local conversation after the window reloads.
 
-Open **Codex Accounts and Usage** in the Explorer to compare your accounts’ remaining allowances. Switch accounts for the current window or change the global account. Windows with a dedicated account keep it when the global account changes.
+Open **Codex Accounts and Usage** in the Explorer to compare plans and remaining allowances. Switch accounts for the current window or change the global account. Windows with a dedicated account keep it when the global account changes.
 
 **Windows x64** · **English / 简体中文** · **MIT**
 
@@ -12,13 +12,17 @@ Developed independently by [AIZ2201](https://github.com/AIZ2201). Unaffiliated w
 
 The design draws on [AgentPool](https://github.com/TranHoaiHung/agent-pool) for account priorities and [QuotaCrew](https://github.com/erkanpulat/quotacrew-codex-account-switcher) for usage tracking and conversation resumption on Windows.
 
-## Compare remaining allowances
+## Compare plans and remaining allowances
 
-The percentages show how much you have **left**. In the example below, account A has 26% of its 5-hour allowance and 18% of its weekly allowance left. “Resets in 47m” tells you when the first of those two limits will reset.
+Labels such as `Plus`, `Pro` and `Free` come from the latest Codex usage check. After updating, run **Codex: Refresh Usage for All Accounts** to update every label. If Codex omits the plan or returns an unrecognized value, Switchboard shows usage alone. Check your ChatGPT plan settings for subscription dates.
+
+Hover over the Codex account in the status bar to compare **remaining** allowances and reset times. Codex reports the length of each usage window. For example, `30d 0%` means the 30-day allowance is exhausted. Check the reset time in the tooltip to see when it renews.
+
+In the example below, account A has 26% of its 5-hour allowance and 18% of its weekly allowance left. “Resets in 47m” tells you when the first of those two limits will reset.
 
 ![Sample 5-hour and weekly allowances: A is recommended and C is running low](media/overview.png)
 
-*Sample data: A is active, and C has triggered a low allowance warning.*
+*This example predates plan labels. A is active, and C has triggered a low allowance warning.*
 
 ## Before you start
 
@@ -59,7 +63,7 @@ Each account has its own limits. Switchboard checks accounts in your preferred o
 
 ## Troubleshooting
 
-In-place switching depends on the Codex extension's activation order and VS Code log format. Use Info logging if activation cannot be confirmed. The separate legacy window uses its own VS Code profile. For sandbox issues run **Codex: Check Windows Sandbox for This Window**. Check approval settings in Codex separately.
+In-place switching depends on the Codex extension's activation order and VS Code log format. Use Info logging if activation cannot be confirmed. For sandbox issues run **Codex: Check Windows Sandbox for This Window**. Check approval settings in Codex separately.
 
 ## Background and feedback
 
