@@ -65,6 +65,14 @@ Live switching changes the account in this window without reloading VS Code. Sav
 
 Save drafts before choosing **Switch account**. When switching between two Plus accounts or two Pro accounts with different email addresses, Switchboard tries to keep the current conversation on screen. It checks that the Codex client has read the new account. Set `codexGlobal.smartView` to `false` to refresh views on every switch.
 
+**Switching between two Pro accounts without refreshing the sidebar**
+
+The status bar changes from A (8% weekly allowance left) to B (81%). The conversation stays open in Codex, and you can finish typing the same draft.
+
+![Switching from Pro A to Pro B, then finishing the draft without reopening the conversation](media/same-plan.gif)
+
+*This illustration uses fictional accounts and a simulated conversation. Timing and available models may vary.*
+
 When the plan changes, a turn hits a usage limit or the client does not confirm the account, Switchboard refreshes all webviews in this window, including those of other extensions. It tries to reopen the same local conversation by ID. Switching windows or navigating to another conversation cancels the return. If Codex reports a mismatch within eight seconds of keeping the view, Switchboard can refresh once while the original conversation is idle and visible. If the wrong account is still shown, choose **Sync Codex sidebar account** before sending another message.
 
 Use one idle local conversation. Finish pending approvals, queued messages, active goals and background commands first. By default, you confirm each switch. Manual refresh checks only the current account.

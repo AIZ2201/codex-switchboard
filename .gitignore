@@ -31,6 +31,8 @@
 !/package.nls.zh-cn.json
 !/media/
 /media/*
+!/media/same-plan.gif
+!/media/same-plan.zh-CN.gif
 !/media/auto-switch.gif
 !/media/auto-resume.gif
 !/media/auto-switch.zh-CN.gif
