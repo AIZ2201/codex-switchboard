@@ -72,6 +72,10 @@ exports.activate=ctx=>{
     win.showWarningMessage(t('Disable the previous local-tools.codex-global-switch extension and reload before using Switchboard.','请先禁用旧版 local-tools.codex-global-switch，再重载窗口。'));
     return;
   }
+  const live=!legacy&&ctx.workspaceState&&v.workspace.isTrusted&&require('./live');
+  if(live&&live.runtime(v,ctx,root,store))return;
+  if(live)ctx.subscriptions.push(v.commands.registerCommand('codexGlobal.liveSwitch',()=>v.commands.executeCommand('codexGlobal.liveEnable')));
+  const custom=value=>value&&!live?.own?.(value);
   const mode=legacy?{}:inline.start(v,ctx,root);
   if(mode.dir){home=mode.dir;fixed=mode.slot;}
   // Let other windows detect an independent login in use without exposing its identity.
@@ -141,10 +145,7 @@ exports.activate=ctx=>{
     return undefined;
   };
   let slots=hasVault?[]:['A'],redraw=()=>{},warned='',retryAfter=0;
-  const settings=()=>{
-    const conf=v.workspace.getConfiguration('codexGlobal');
-    return {priority:conf.get('priority'),minutes:conf.get('refreshMinutes')??5,low:conf.get('lowPercent')??10};
-  };
+  const settings=()=>dashboard.settings(v.workspace.getConfiguration('codexGlobal'));
   const rows=()=>dashboard.summarize(slots,get,settings());
   async function list(){
     if(!fs.existsSync(vault)){slots=['A'];return;}
@@ -187,15 +188,26 @@ exports.activate=ctx=>{
     }
     win.showInformationMessage(t('Removed local login for '+target+'.','已移除账号 '+target+' 的本机登录。'));
   }
+  const offer=()=>dashboard.recommend(rows(),settings().strategy,state[0]);
   function notifyLow(){
-    if(!settings().low||stale||disposed||unconfirmed||!win.state?.focused)return;
+    const prefs=settings();
+    if(!prefs.alerts||!state||stale||disposed||checking||unconfirmed||!win.state?.focused)return;
     const all=rows(),cur=all.find(r=>r.slot===state[0]);
     if(!cur?.low){warned='';return;}
-    const key=cur.slot+'-'+cur.reset;
-    if(key===warned)return;
-    warned=key;
-    const best=all.find(r=>r.recommended);
-    win.showWarningMessage(t('Codex account ','Codex 账号 ')+cur.slot+t(' is running low. ',' 剩余额度较低。')+(best?t('Try account ','建议使用账号 ')+best.slot+t('.','。'):t('Refresh all accounts to compare usage.','可刷新全部账号后再选择。')),t('View usage','查看额度')).then(ok=>{if(ok)v.commands.executeCommand('codexGlobal.accounts.focus');});
+    const best=dashboard.recommend(all,prefs.strategy,cur.slot);
+    const key=cur.alertKey;
+    if(warned?.key===key&&(warned.target||!best))return;
+    const notice=warned={key,target:best?.slot};
+    const view=t('View usage','查看额度');
+    const accept=best&&mode.id&&!legacy?t('Switch this window to ','当前窗口切换到 ')+best.slot+t(' and reload',' 并重载'):null;
+    const message=dashboard.warning(cur,best,accept);
+    const source=state;
+    win.showWarningMessage(message,...(accept?[accept,view]:[view])).then(answer=>{
+      if(disposed)return;
+      if(answer===view)return v.commands.executeCommand('codexGlobal.accounts.focus');
+      if(accept&&answer===accept&&!busy&&!stale&&source===state&&!unconfirmed&&warned===notice)
+        return choose(false,false,true,best.slot,{key,source,label:best.label});
+    }).catch(e=>win.showErrorMessage('Codex · '+e.message));
   }
   async function sample(slot,dir,verify){
     const ext=v.extensions.getExtension('openai.chatgpt');
@@ -245,7 +257,6 @@ exports.activate=ctx=>{
       }
     });
     if(failed.length)win.showWarningMessage(t('Check sign-in for these accounts after a refresh or sync failure: ','部分账号刷新或同步失败，请检查登录状态。账号 ')+failed.join(t(', ','、')));
-    notifyLow();
     await v.commands.executeCommand('codexGlobal.accounts.focus');
   }
   function render(){
@@ -272,9 +283,10 @@ exports.activate=ctx=>{
     if(unconfirmed||checking)return follow();
     if(busy)return;
     if(stale){if(await win.showInformationMessage(t('Reload to use the latest account.','重载后使用最新账号。'),{modal:true},t('Reload window','重载窗口')))return reload();return;}
+    let refreshed=false;
     busy=true;render();
     try {
-      if(v.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux')||v.workspace.getConfiguration('chatgpt').get('cliExecutable'))throw new Error(t('Switching is unavailable with WSL or a custom CLI.','当前配置使用 WSL 或自定义 CLI，切换已暂停。'));
+      if(v.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux')||custom(v.workspace.getConfiguration('chatgpt').get('cliExecutable')))throw new Error(t('Switching is unavailable with WSL or a custom CLI.','当前配置使用 WSL 或自定义 CLI，切换已暂停。'));
       if(!fs.existsSync(path.join(home,'auth.json')))throw new Error(t('Sign in to the official Codex extension with file storage first.','请先在官方 Codex 插件登录账号 A，需使用本地文件存储。'));
       const now=await store('status');
       if(state && state[0]!==now[0]){invalidate();return;}
@@ -282,7 +294,7 @@ exports.activate=ctx=>{
       await list();
       if(selected&&!slots.includes(selected))throw Error(t('The account list changed.','账号列表已变化。'));
       if(action==='remove')return await removeSaved(now,selected);
-      if(action==='all')return await refreshAll();
+      if(action==='all'){await refreshAll();refreshed=true;return;}
       if(action==='priority')return await priority();
       if(fixed&&action==='add')throw Error(t('Add accounts from a window that follows the global account.','请从跟随全局的窗口添加账号。'));
       let adding=!fixed&&(slots.length===1||action==='add');
@@ -297,9 +309,24 @@ exports.activate=ctx=>{
         if(items.length===1)return items[0].slot;
         return (await win.showQuickPick(items,{title:label}))?.slot;
       }
+      const fromAlert=action&&typeof action==='object';
+      let recommended=action==='recommended'||fromAlert;
+      function checkRecommendation(){
+        const all=rows(),current=all.find(r=>r.slot===now[0]);
+        const best=dashboard.recommend(all,settings().strategy,now[0]);
+        if(disposed||stale||state!==now||best?.slot!==selected||
+          (fromAlert&&(best.label!==action.label||!settings().alerts||!current?.low||current.alertKey!==action.key||action.source!==now)))
+          throw Error(t('Recommendation changed. Check usage again.','推荐结果已变化，请重新查看额度。'));
+      }
+      if(recommended){
+        if(!fromAlert)selected=offer()?.slot;
+        if(!selected)return win.showInformationMessage(t('No other account has fresh usage above its thresholds. Refresh all accounts to compare.','暂无其他账号的额度数据有效且高于各周期阈值，请刷新全部账号后再试。'));
+        checkRecommendation();
+        return await switchHere();
+      }
       if(usageOnly){
         await v.commands.executeCommand('codexGlobal.accounts.focus');
-        return await refresh();
+        await refresh();refreshed=true;return;
       }
       if(pinOnly||fixed&&toggle)return await switchHere();
       async function switchHere(){
@@ -308,13 +335,18 @@ exports.activate=ctx=>{
         if(!mode.id)throw Error(t('Open a local project in a regular window.','请从普通窗口打开本地项目。'));
         const slot=await pickSlot(t('Which account should this window use?','当前窗口独立使用哪个账号？'),!fixed);
         if(!slot)return;
-        if(!await win.showWarningMessage(t('Use account '+slot+' in this window only?','仅将当前窗口切换到独立账号 '+slot+'？'),{modal:true,detail:t('Finish running tasks first. This window will reload with the saved login and shared conversations and skills. Fully quitting VS Code resets this choice.','请先结束任务。将复用本机登录、共享对话和技能，并重载当前窗口。完全退出 VS Code 后恢复全局账号。')},t('Switch and reload','切换并重载')))return;
+        if(!fromAlert&&!await win.showWarningMessage(t('Use account '+slot+' in this window only?','仅将当前窗口切换到独立账号 '+slot+'？'),{modal:true,detail:t('Finish running tasks first. This window will reload with the saved login and shared conversations and skills. Fully quitting VS Code resets this choice.','请先结束任务。将复用本机登录、共享对话和技能，并重载当前窗口。完全退出 VS Code 后恢复全局账号。')},t('Switch and reload','切换并重载')))return;
+        if(recommended)checkRecommendation();
         const dir=pin.layout(root,slot).dir;
         await pin.prepare(root,dir);
         const kept=await inline.inherit(root,dir);
         if(kept.length)win.showWarningMessage(t('Kept local changes to ','保留独立目录已修改的文件 ')+kept.join(t(', ','、')));
         await store('reuse',slot);
         await store('verify',slot,dir);
+        if(recommended){
+          if(await store('status')!==now)throw Error(reasons.changed);
+          checkRecommendation();
+        }
         await mode.switchTo(slot);
       }
       if(selected){
@@ -328,12 +360,15 @@ exports.activate=ctx=>{
         if(!pick)return;
         if(pick.remove)return await removeSaved(now,selected);
         if(pick.priority)return await priority(selected);
-        if(pick.all)return await refreshAll();
+        if(pick.all){await refreshAll();refreshed=true;return;}
         if(pick.pin)return await switchHere();
       }else if(!toggle&&!action){
+        const suggestion=mode.id&&!legacy?offer():undefined;
         const pick=await win.showQuickPick([
+          ...suggestion?[{label:t('$(star-full) Recommended for this window','$(star-full) 当前窗口使用推荐账号'),description:suggestion.label,recommend:true}]:[],
           ...fixed?[]:[{label:title,description:t('Current account ','当前账号 ')+accountLabel(now[0])}],
           ...adding||legacy?[]:[{label:t('$(pin) Switch only this window','$(pin) 当前窗口独立切换账号'),description:t('Reload in place and keep your VS Code setup','原窗口重载，保留 VS Code 环境'),pin:true}],
+          ...live&&mode.id&&!fixed&&slots.length>1?[{label:t('$(arrow-swap) Enable live switching (experimental)','$(arrow-swap) 启用免重载切换（实验）'),description:t('One setup reload','首次启用需重载一次'),preview:true}]:[],
           ...mode.slot?[{label:t('$(sync) Follow the global account','$(sync) 当前窗口恢复跟随全局账号'),follow:true}]:[],
           {label:t('$(refresh) Refresh all accounts','$(refresh) 刷新全部账号额度'),all:true},
           {label:t('$(list-ordered) Set account priority','$(list-ordered) 调整账号优先级'),priority:true},
@@ -343,7 +378,14 @@ exports.activate=ctx=>{
         if(!pick)return;
         if(pick.remove)return await removeSaved(now);
         if(pick.priority)return await priority();
-        if(pick.all)return await refreshAll();
+        if(pick.all){await refreshAll();refreshed=true;return;}
+        if(pick.preview)return await v.commands.executeCommand('codexGlobal.liveEnable');
+        if(pick.recommend){
+          selected=offer()?.slot;
+          if(!selected||accountLabel(selected)!==pick.description)throw Error(reasons.changed);
+          recommended=true;
+          return await switchHere();
+        }
         if(pick.add)adding=true;
         if(pick.follow)return await follow();
         if(pick.pin)return await switchHere();
@@ -361,7 +403,7 @@ exports.activate=ctx=>{
       stale=true;
       await reload();
     }catch(e){win.showErrorMessage('Codex · '+e.message);}
-    finally{busy=false;render();if(pending) await checkChange();}
+    finally{busy=false;render();if(pending)await checkChange();if(refreshed)notifyLow();}
   }
   async function checkChange(){
     if(disposed||stale||unconfirmed||checking)return;
@@ -406,6 +448,8 @@ exports.activate=ctx=>{
     ctx.subscriptions.push({dispose:()=>{clearTimeout(syncTimer);fs.unwatchFile(loginFile,syncLogin);}});
   }
   ctx.subscriptions.push(bar,{dispose:()=>{disposed=true;fs.unwatchFile(vault,watch);}},
+    v.commands.registerCommand('codexGlobal.recommended',()=>choose(false,false,true,null,'recommended')),
+    v.commands.registerCommand('codexGlobal.preferences',()=>v.commands.executeCommand('workbench.action.openSettings','@ext:AIZ2201.codex-switchboard')),
     v.commands.registerCommand('codexGlobal.sandbox',()=>checkSandbox().catch(e=>win.showErrorMessage(e.message))),
     v.commands.registerCommand('codexGlobal.remove',()=>choose(false,false,false,null,'remove')),
     v.commands.registerCommand('codexGlobal.add',()=>choose(false,false,false,null,'add')),
@@ -423,7 +467,7 @@ exports.activate=ctx=>{
       const mins=settings().minutes;
       if(!state||!mins||inflight||Date.now()<retryAfter)return;
       const cfg=v.workspace.getConfiguration('chatgpt');
-      if(cfg.get('cliExecutable')||cfg.get('runCodexInWindowsSubsystemForLinux'))return;
+      if(custom(cfg.get('cliExecutable'))||cfg.get('runCodexInWindowsSubsystemForLinux'))return;
       if(Date.now()-(get(state[0])?.at||0)>=mins*60000)refresh().catch(()=>{});
       else notifyLow();
     };
@@ -434,7 +478,7 @@ exports.activate=ctx=>{
       if(Date.now()-lastList<60000)return tick();
       lastList=Date.now();
       list().then(tick).catch(()=>{});
-    }),v.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('codexGlobal'))render();}));
+    }),v.workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('codexGlobal')){warned='';render();if(!busy)notifyLow();}}));
   }
   v.commands.executeCommand('setContext','codexGlobal.independent',!!fixed);
   v.commands.executeCommand('setContext','codexGlobal.ready',true);
@@ -456,6 +500,7 @@ exports.activate=ctx=>{
     if(!ctx.globalState||!state||busy||disposed||stale)return;
     const cached=get(state[0]);
     if(mode.pending||fixed||!cached?.planType||cached?.revision!==state||Date.now()-cached.at>300000)refresh().catch(()=>{});
+    else notifyLow();
   }
   if(mode.pending){initial().catch(e=>win.showErrorMessage(e.message));return;}
   return initial();

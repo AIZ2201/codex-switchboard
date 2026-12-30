@@ -1,5 +1,5 @@
 {
-  "description": "在 VS Code 中对比多个 Codex 账号的套餐和剩余额度，支持全局或单窗口切换。切换后可继续原来的本地对话。适用于 Windows x64。",
+  "description": "对比多个 Codex 账号的剩余额度，全局或按窗口切换账号。支持实验性的自动换号和对话续接。适用于 Windows x64。",
   "view": "Codex 账号与额度",
   "add": "Codex: 添加并切换到新账号",
   "priority": "账号优先顺序，例如 [\"B\",\"A\"]。未指定的按字母顺序排在后面。",
@@ -11,6 +11,21 @@
   "choose": "Codex: 切换账号",
   "toggle": "Codex: 切换到另一个账号",
   "remove": "Codex: 移除已保存的账号",
+  "autoContinue": "仅在因额度中断并自动切换后生效。off 不发送，ask 先询问，send 按上一轮权限自动发送一次「继续」，可能共享上下文并执行工具。修改后重新开启自动切换生效。",
   "refreshMinutes": "前台窗口自动刷新当前账号的间隔（分钟），0 关闭。",
-  "lowPercent": "任一额度剩余不高于此百分比时提醒。0 关闭提醒。"
+  "lowPercent": "手动设定后替代各套餐的默认阈值，单独设置的周期优先。设为 0 关闭所有额度提醒。",
+  "fiveHourPercent": "仅当账号实际返回 300 分钟额度时生效。可分别填写 free、plus、pro、other 的百分比。默认依次为 20、10、3、10。单项设为 0 表示只在该周期用尽时提醒。",
+  "weeklyPercent": "仅当账号实际返回 7 天额度时生效。可分别填写 free、plus、pro、other 的百分比。默认依次为 20、10、3、10。单项设为 0 表示只在该周期用尽时提醒。",
+  "otherPercent": "用于 30 天、未标明时长及其他周期。可分别填写 free、plus、pro、other 的百分比。默认依次为 20、10、3、10。单项设为 0 表示只在该周期用尽时提醒。",
+  "priorityCommand": "Codex: 调整账号优先级",
+  "strategy": "仅推荐数据有效且各周期剩余额度均高于阈值的账号。条件相同时按优先级选择。",
+  "byPriority": "按账号优先级推荐",
+  "lowest": "优先使用剩余百分比最低的账号",
+  "highest": "优先使用剩余百分比最高的账号，各账号取所有周期的最低值",
+  "soonest": "优先使用最早重置的账号",
+  "recommended": "Codex: 当前窗口切换到推荐账号",
+  "preferences": "Codex: 设置额度提醒与账号推荐",
+  "liveEnable": "Codex: 启用免重载切换（实验）",
+  "liveSwitch": "Codex: 免重载切换账号",
+  "liveReset": "Codex: 恢复默认 CLI"
 }

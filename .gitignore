@@ -31,6 +31,10 @@
 !/package.nls.zh-cn.json
 !/media/
 /media/*
+!/media/auto-switch.gif
+!/media/auto-resume.gif
+!/media/auto-switch.zh-CN.gif
+!/media/auto-resume.zh-CN.gif
 !/media/icon.png
 !/media/icon.svg
 !/media/overview.png
@@ -38,3 +42,11 @@
 !/media/overview.zh-CN.png
 !/media/switch.zh-CN.png
 !/test-remove-ui.js
+!/test-recommend.js
+!/live.js
+!/router.js
+!/Switchboard.cs
+!/test-router.js
+!/test-live.js
+!/automatic.js
+!/test-auto.js

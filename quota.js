@@ -78,4 +78,4 @@ function query(cli,home){
     send({id:1,method:'initialize',params:{clientInfo:{name:'local_codex_usage',version:'0.2.0'}}});
   });
 }
-module.exports={query,describe,clean,planSuffix};
+module.exports={query,describe,clean,planSuffix,windowLabel};

@@ -2,7 +2,7 @@
   "name": "codex-switchboard",
   "displayName": "Codex Switchboard",
   "description": "%description%",
-  "version": "0.8.0",
+  "version": "0.11.2",
   "repository": {
     "type": "git",
     "url": "https://github.com/AIZ2201/codex-switchboard.git"
@@ -27,6 +27,13 @@
     "configuration": {
       "title": "Codex Switchboard",
       "properties": {
+        "codexGlobal.autoContinue": {
+          "type": "string",
+          "enum": ["off", "ask", "send"],
+          "default": "off",
+          "scope": "application",
+          "description": "%autoContinue%"
+        },
         "codexGlobal.refreshMinutes": {
           "type": "integer",
           "minimum": 0,
@@ -53,6 +60,111 @@
           "uniqueItems": true,
           "scope": "application",
           "description": "%priority%"
+        },
+        "codexGlobal.fiveHourPercent": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "properties": {
+            "free": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "plus": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "pro": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "other": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "description": "%fiveHourPercent%"
+        },
+        "codexGlobal.weeklyPercent": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "properties": {
+            "free": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "plus": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "pro": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "other": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "description": "%weeklyPercent%"
+        },
+        "codexGlobal.otherPercent": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "properties": {
+            "free": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "plus": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "pro": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "other": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "description": "%otherPercent%"
+        },
+        "codexGlobal.strategy": {
+          "type": "string",
+          "scope": "application",
+          "default": "priority",
+          "enum": [
+            "priority",
+            "lowest",
+            "highest",
+            "soonest"
+          ],
+          "enumDescriptions": [
+            "%byPriority%",
+            "%lowest%",
+            "%highest%",
+            "%soonest%"
+          ],
+          "description": "%strategy%"
         }
       }
     },
@@ -87,6 +199,11 @@
           "command": "codexGlobal.remove",
           "when": "view == codexGlobal.accounts && !codexGlobal.independent",
           "group": "manage@1"
+        },
+        {
+          "command": "codexGlobal.preferences",
+          "when": "view == codexGlobal.accounts",
+          "group": "manage@2"
         }
       ]
     },
@@ -98,7 +215,7 @@
       },
       {
         "command": "codexGlobal.priority",
-        "title": "%priority%",
+        "title": "%priorityCommand%",
         "icon": "$(list-ordered)"
       },
       {
@@ -136,6 +253,28 @@
         "title": "%remove%",
         "enablement": "codexGlobal.ready && !codexGlobal.independent",
         "icon": "$(trash)"
+      },
+      {
+        "command": "codexGlobal.recommended",
+        "title": "%recommended%",
+        "enablement": "codexGlobal.ready"
+      },
+      {
+        "command": "codexGlobal.preferences",
+        "title": "%preferences%",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "codexGlobal.liveEnable",
+        "title": "%liveEnable%"
+      },
+      {
+        "command": "codexGlobal.liveSwitch",
+        "title": "%liveSwitch%"
+      },
+      {
+        "command": "codexGlobal.liveReset",
+        "title": "%liveReset%"
       }
     ],
     "keybindings": [
@@ -177,10 +316,19 @@
     "media/switch.png",
     "media/overview.zh-CN.png",
     "media/switch.zh-CN.png",
+    "media/auto-switch.gif",
+    "media/auto-switch.zh-CN.gif",
+    "media/auto-resume.gif",
+    "media/auto-resume.zh-CN.gif",
     "CHANGELOG.md",
     "PRIVACY.md",
     "README.zh-CN.md",
-    "LICENSE"
+    "LICENSE",
+    "router.js",
+    "live.js",
+    "automatic.js",
+    "Switchboard.exe",
+    "Switchboard.cs"
   ],
   "icon": "media/icon.png",
   "galleryBanner": {

@@ -1,5 +1,5 @@
 {
-  "description": "Compare Codex plans and remaining usage across accounts and switch globally or per window without losing your local conversation. Windows x64.",
+  "description": "Compare Codex quotas and switch accounts globally or per window. Experimental automatic switching and conversation continuation on Windows x64.",
   "view": "Codex Accounts and Usage",
   "add": "Codex: Add and Switch to a New Account",
   "priority": "Account preference order, for example [\"B\",\"A\"]. Other slots follow in alphabetical order.",
@@ -11,6 +11,21 @@
   "choose": "Codex: Switch Account",
   "toggle": "Codex: Switch to Another Account",
   "remove": "Codex: Remove a Saved Account",
+  "autoContinue": "Only after a quota interruption and automatic switch. off leaves the conversation idle, ask offers to send “继续”, send resumes once with the previous permissions. This may share context and run tools. Re-enable auto switching to apply.",
   "refreshMinutes": "Refresh the active account in the focused window every N minutes. Set to 0 to disable periodic refresh.",
-  "lowPercent": "Notify when any usage window has this percentage or less remaining. Set to 0 to disable alerts."
+  "lowPercent": "An explicit value overrides plan defaults for all periods. Specific period settings take precedence. Set to 0 to mute all usage alerts.",
+  "fiveHourPercent": "Only for a reported 300-minute limit. Optional percent overrides for free, plus, pro and other. Defaults are 20, 10, 3 and 10. Zero means exhausted only.",
+  "weeklyPercent": "Only for a reported seven-day limit. Optional percent overrides for free, plus, pro and other. Defaults are 20, 10, 3 and 10. Zero means exhausted only.",
+  "otherPercent": "For all other periods, including 30 days and unspecified durations. Optional percent overrides for free, plus, pro and other. Defaults are 20, 10, 3 and 10. Zero means exhausted only.",
+  "priorityCommand": "Codex: Set Account Priority",
+  "strategy": "Recommend accounts with fresh usage above every threshold. Ties follow your priority order.",
+  "byPriority": "First eligible account by priority",
+  "lowest": "Lowest remaining percentage across periods",
+  "highest": "Highest remaining percentage, comparing the lowest allowance on each account",
+  "soonest": "Earliest known reset",
+  "recommended": "Codex: Switch This Window to the Recommended Account",
+  "preferences": "Codex: Configure Usage Alerts and Recommendations",
+  "liveEnable": "Codex: Enable Live Switching (Experimental)",
+  "liveSwitch": "Codex: Switch Without Reloading",
+  "liveReset": "Codex: Restore Default CLI"
 }

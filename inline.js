@@ -72,7 +72,7 @@ function start(v,ctx,root){
     !fs.existsSync(path.join(dir,'config.toml'))?t('Missing independent configuration','独立配置缺失'):
     !v.extensions.getExtension('openai.chatgpt')?t('Official extension not found','未找到官方扩展'):
     v.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux')||
-    v.workspace.getConfiguration('chatgpt').get('cliExecutable')?t('WSL and custom CLIs are unsupported','不能使用 WSL 或自定义 CLI'):null;
+    (v.workspace.getConfiguration('chatgpt').get('cliExecutable')&&!require('./live').own(v.workspace.getConfiguration('chatgpt').get('cliExecutable')))?t('WSL and custom CLIs are unsupported','不能使用 WSL 或自定义 CLI'):null;
   // isActive alone can still be false during an in-progress activation.
   // Never accept an unplanned reload as successful without a clean restart.
   if(problem||!record.pending||v.extensions.getExtension('openai.chatgpt').isActive){
@@ -133,4 +133,4 @@ async function inherit(root,dir){
   }
   return kept;
 }
-module.exports={start,inherit};
+module.exports={start,inherit,windowId};
