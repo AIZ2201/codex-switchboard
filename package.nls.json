@@ -11,6 +11,8 @@
   "choose": "Codex: Switch Account",
   "toggle": "Codex: Switch to Another Account",
   "remove": "Codex: Remove a Saved Account",
+  "smartView": "Experimental. Try to keep the sidebar for Plus to Plus or Pro to Pro switches. Refresh views if the client does not confirm the change. Check the account before sending.",
+  "prewarm": "When automatic switching is enabled, start one approved standby backend early in priority order. Uses additional memory. No prompts are sent during warm-up.",
   "autoContinue": "Only after a quota interruption and automatic switch. off leaves the conversation idle, ask offers to send “继续”, send resumes once with the previous permissions. This may share context and run tools. Re-enable auto switching to apply.",
   "refreshMinutes": "Refresh the active account in the focused window every N minutes. Set to 0 to disable periodic refresh.",
   "lowPercent": "An explicit value overrides plan defaults for all periods. Specific period settings take precedence. Set to 0 to mute all usage alerts.",

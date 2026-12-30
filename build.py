@@ -25,10 +25,10 @@ for key in ("VSCE_PAT", "AZURE_DEVOPS_EXT_PAT", "NODE_OPTIONS"):
 with TemporaryDirectory(prefix="switchboard-build-") as tmp:
     stage = Path(tmp)
     # Legacy csc writes a new module ID on every build. Keep the exact reviewed
-    # launcher for the 0.10.x and 0.11.x upgrades without relaxing runtime checks.
+    # launcher for compatible upgrades without relaxing runtime checks.
     prior = out / f"{manifest['name']}-0.10.0-win32-x64.vsix"
     source_digest = hashlib.sha256((root / "Switchboard.cs").read_bytes()).hexdigest()
-    if (manifest["version"] in {"0.10.1", "0.10.2", "0.10.3", "0.11.0", "0.11.1", "0.11.2"} and prior.is_file() and
+    if (manifest["version"] in {"0.10.1", "0.10.2", "0.10.3", "0.11.0", "0.11.1", "0.11.2", "0.12.0", "0.12.1"} and prior.is_file() and
             source_digest == "10e80a41a11a1126164fcf185fd309902d96cf4da52e6504a26a37454d8b6d84"):
         with ZipFile(prior) as release:
             launcher = release.read("extension/Switchboard.exe")

@@ -46,6 +46,7 @@ function lookupMonitor(dir,report){
       try{offset=fs.statSync(file).size}catch{offset=0}
       if(!watching){fs.watchFile(file,{persistent:false,interval:1500},read);watching=true}
     },
+    poll:read,
     dispose(){if(watching)fs.unwatchFile(file,read);watching=false}
   };
 }
@@ -114,12 +115,13 @@ async function refreshViews(router,store,run,restore){
   if(router.stopped||router.moving||!b.idle())throw Error('busy');
   await b.identify();
   await store('verify',b.slot,b.home);
-  const threads=await b.inspect();
+  const threads=await b.inspect(true);
   if(router.stopped||router.moving||router.current!==b||!b.idle())throw Error('busy');
   let view;
   try{
     if(restore&&threads?.length===1)view=captureView(restore.file,threads[0].id);
   }catch{/* No usable activity record. Refresh without navigation. */}
+  if(restore?.beforeReload&&!restore.beforeReload(view))throw Error('changed');
   await run('workbench.action.webview.reloadWebviewAction');
   if(view){
     // A fresh activity event takes precedence, including manual navigation.
@@ -129,10 +131,53 @@ async function refreshViews(router,store,run,restore){
   }
 }
 async function confirmSwitch(win,label,scope){
-  const action=t('Switch and refresh views','切换并刷新视图');
+  const action=t('Switch account','切换账号');
   const title=t('Switch this window to ','将当前窗口切换到 ')+label+t('?','？');
   const detail=t('The next message may share conversation history and project context with this account. Check the workspace and permissions before sending.','下一条消息可能将对话历史和项目上下文发送给该账号。发送前请核对工作区和权限。');
   return await win.showWarningMessage(title,{modal:true,detail:detail+'\n\n'+scope},action)===action;
+}
+function switchReason(code){
+  return ({
+    approval:t('Waiting for an approval or a reply','等待批准或用户回复'),
+    running:t('Finish all tasks in this window first.','本窗口仍有任务正在运行，请先等待任务结束。'),
+    pending:t('Codex is processing another request','Codex 正在处理其他请求'),
+    checking:t('Account verification in progress','正在核验账号'),
+    identity:t('Could not verify the selected account','无法核对所选账号身份'),
+    queued:t('Queue changed or messages are waiting','队列已变化或存在排队消息'),
+    goal:t('A goal is unfinished. Check its status in Codex.','持续任务尚未结束，请先在 Codex 检查目标状态。'),
+    goalLimited:t('Quota paused a goal. Check the goal in Codex before resuming.','持续任务因额度暂停，请在 Codex 中核对目标后手动恢复。'),
+    terminal:t('Background command running','仍有后台命令在运行'),
+    multiple:t('Several conversations are loaded','加载了多条对话'),
+    threadError:t('Cannot confirm that the failed turn stopped','无法确认异常任务是否停止'),
+    unknownStatus:t('Unrecognized conversation state','无法识别当前对话状态'),
+    changed:t('Account or conversation changed during the check','检查期间账号或对话发生了变化'),
+    unsupported:t('Exit live mode to change accounts for this session','当前会话需要退出免重载模式才能换号'),
+    busy:t('Codex is busy or its state changed','Codex 正忙或会话状态已变化')
+  })[code];
+}
+// The account event alone cannot prove that the client queried the new backend.
+// Require a fresh client account/read and a stable foreground chat. The host
+// does not always perform a separate sidebar lookup when the plan is unchanged.
+function canKeepView(move){
+  return !!move?.thread&&move.differentEmail&&move.from===move.to&&['plus','pro'].includes(move.to);
+}
+async function viewDecision(router,move,status,focused,visible,delay=ms=>new Promise(r=>setTimeout(r,ms))){
+  if(!canKeepView(move))return 'refresh';
+  const b=router.current;
+  for(let n=0;n<=12;n++){
+    if(router.current!==b||router.stopped||router.activity!==move.activity||!focused()||
+       !b.threads.has(move.thread)||!visible())return 'cancel';
+    if(status()==='mismatch'||b.authEpoch!==move.epoch)return 'refresh';
+    if(n>=3&&b.viewReads>move.reads&&b.idle()&&b.threads.size===1)return 'keep';
+    if(n<12)await delay(75);
+  }
+  return 'refresh';
+}
+function canRecoverView(router,move,focused,visible,now=Date.now()){
+  const b=router.current;
+  return !!move&&router.lastSwitch===move&&now<=move.recoverUntil&&focused&&visible&&
+    !router.stopped&&!router.moving&&router.activity===move.activity&&b.idle()&&
+    b.authEpoch===move.epoch&&b.queueEpoch===move.queue&&b.threads.size===1&&b.threads.has(move.thread);
 }
 function runtime(v,ctx,root,store){
   const win=v.window, run=(cmd,...args)=>v.commands.executeCommand(cmd,...args);
@@ -195,27 +240,46 @@ function runtime(v,ctx,root,store){
   const rows=()=>dashboard.summarize(slots,get,dashboard.settings(v.workspace.getConfiguration('codexGlobal')));
   let redraw=()=>{},notice,sidebar='initial';
   const syncLabel=t('Sync Codex sidebar account','同步 Codex 侧栏账号');
-  const scope=t('Refreshes all webviews in this window, including other extensions. Save drafts first. Switchboard will try to reopen the current local conversation.','会刷新本窗口的所有网页视图，包括其他扩展。请先保存草稿。刷新后会尝试自动返回当前本地对话。');
+  const scope=t('May refresh all webviews, including other extensions. Save drafts first. Switchboard will try to reopen the current local conversation.','可能刷新本窗口的所有网页视图，包括其他扩展。请先保存草稿。刷新后会尝试自动返回当前本地对话。');
   const monitor=lookupMonitor(ctx.logUri.fsPath,result=>{
     if(stopped||disposed||result===sidebar)return;
     sidebar=result;render();
     if(result!=='mismatch')return;
     const expected=router.current;
+    // A lookup may finish after the client has read the new account. Retry only
+    // once, while the same conversation is idle and still in the foreground.
+    const move=router.lastSwitch;
+    if(move?.recoverUntil){
+      let view;
+      try{view=captureView(viewFile,move.thread)}catch{}
+      if(!working&&!checking&&canRecoverView(router,move,win.state.focused,!!view)){
+        working=true;sidebar='pending';monitor.start();render();
+        void sync(current=>current?.id===move.thread&&sidebar!=='mismatch'&&
+          canRecoverView(router,move,win.state.focused,true)).finally(()=>{
+            delete move.recoverUntil;
+            working=false;
+            if(!disposed&&!stopped)render();
+          });
+        return;
+      }
+      delete move.recoverUntil;
+    }
     win.showWarningMessage(t('Codex reported an account mismatch. Check the sidebar before sending more messages.','Codex 报告账号不一致，请先核对侧栏账号再发送消息。'),syncLabel).then(action=>{
       if(action===syncLabel&&!stopped&&!working&&router.current===expected&&sidebar==='mismatch')change(null,true);
     }).catch(()=>{});
   });
   ctx.subscriptions.push(monitor);
-  async function sync(){
+  async function sync(beforeReload){
     let lostFocus=!win.state.focused;
     const focus=win.onDidChangeWindowState(state=>{if(!state.focused)lostFocus=true});
     try{
       return await refreshViews(router,store,run,{
         v,file:path.join(ctx.logUri.fsPath,'..','openai.chatgpt','Codex.log'),
+        beforeReload:view=>!lostFocus&&!disposed&&!stopped&&(!beforeReload||beforeReload(view)),
         valid:()=>!lostFocus&&!disposed&&!stopped&&sidebar!=='mismatch'
       });
     }
-    catch{win.showWarningMessage(t('Current account ','当前账号 ')+slot+t('. Views could not refresh. When idle, select “Sync Codex sidebar account” before sending.','。视图刷新失败，请在空闲时选择「同步 Codex 侧栏账号」，核对后再发送消息。'))}
+    catch{if(beforeReload)sidebar='mismatch';win.showWarningMessage(t('Current account ','当前账号 ')+slot+t('. Views could not refresh. When idle, select “Sync Codex sidebar account” before sending.','。视图刷新失败，请在空闲时选择「同步 Codex 侧栏账号」，核对后再发送消息。'))}
     finally{focus.dispose()}
   }
   function alertLow(){
@@ -242,6 +306,7 @@ function runtime(v,ctx,root,store){
     if(auto)bar.tooltip+='\n'+t('Auto switching · ','自动切换 · ')+[...auto.homes.keys()].join(' ↔ ');
     if(auto&&(phase||lastResult))bar.tooltip+='\n'+(phase||lastResult);
     if(!stopped&&sidebar==='mismatch')bar.text='$(warning) '+bar.text+t(' · Check sidebar',' · 核对侧栏');
+    if(!stopped&&sidebar==='read')bar.tooltip+='\n'+t('Codex read the new account. Check the sidebar before sending.','Codex 已读取新账号，发送前请核对侧栏。');
     if(!stopped&&(sidebar==='pending'||sidebar==='mismatch'))
       bar.tooltip+='\n'+t('The sidebar may still show the previous account. Choose “Sync Codex sidebar account” to refresh it.','侧栏可能仍显示上个账号。可在此菜单选择「同步 Codex 侧栏账号」。');
     bar.command=stopped?'codexGlobal.follow':'codexGlobal.liveSwitch';bar.show();redraw();
@@ -309,8 +374,33 @@ function runtime(v,ctx,root,store){
     clearTimeout(waiting);waiting=undefined;pending=undefined;phase='';lastResult='';
     if(router){router.version++;router.activity++}
   }
+  let warmTimer,warmBackend;
+  function releaseWarm(){
+    clearTimeout(warmTimer);
+    if(warmBackend&&warmBackend!==router?.current&&!router?.moving&&!checking&&!warmBackend.threads.size)warmBackend.close();
+    warmBackend=undefined;
+  }
+  function scheduleWarm(){
+    clearTimeout(warmTimer);
+    const approved=auto;
+    if(!approved||disposed||stopped)return;
+    warmTimer=setTimeout(async()=>{
+      const cfg=v.workspace.getConfiguration('codexGlobal');
+      if(approved!==auto||disposed||stopped||!win.state.focused||!cfg.get('prewarm',true))return;
+      if(working||checking)return;
+      const order=dashboard.order([...approved.homes.keys()].sort(),cfg.get('priority'));
+      const k=order.find(x=>x!==slot);
+      if(!k||(router.pool.has(k)&&!router.pool.get(k).dead))return;
+      try{
+        const b=await router.prime(k,approved.homes.get(k));
+        if(b===router.current||router.moving||checking||working)return;
+        if(auto!==approved||stopped||disposed){if(!b.threads.size)b.close();return}
+        releaseWarm();warmBackend=b;
+      }catch{/* The regular candidate check will retry on demand. */}
+    },350);
+  }
   function disable(){
-    auto=undefined;cancelPending();render();
+    auto=undefined;releaseWarm();cancelPending();render();
   }
   async function configure(items){
     if(auto)return disable();
@@ -329,7 +419,8 @@ function runtime(v,ctx,root,store){
       mode==='ask'?t('Ask before sending “继续” after a quota interruption.','因额度中断后，先询问是否发送「继续」。'):
       t('No messages will be sent automatically.','不会自动发送消息。'));
     if(await win.showWarningMessage(t('Auto switch in this window · ','本窗口自动切换 · ')+keys.join(' ↔ '),
-      {modal:true,detail:detail+'\n\n'+scope},enable)!==enable||stopped||disposed)return;
+      {modal:true,detail:detail+'\n\n'+scope+(v.workspace.getConfiguration('codexGlobal').get('prewarm',true)?
+        t(' One approved standby backend may start early.',' 将提前启动一个已授权的备用账号后台。'):'')},enable)!==enable||stopped||disposed)return;
     const homes=new Map();
     for(const k of keys)homes.set(k,await prepare(k));
     if(revision!==await store('status'))throw Error('changed');
@@ -372,7 +463,7 @@ function runtime(v,ctx,root,store){
     if(job!==pending)return;
     pending=undefined;clearTimeout(waiting);phase='';
     lastResult=reason;
-    if(!disposed)render();
+    if(!disposed){render();scheduleWarm()}
   }
   function schedule(job,delay,label){
     if(job!==pending||stopped||disposed)return;
@@ -407,8 +498,9 @@ function runtime(v,ctx,root,store){
       return schedule(job,Math.max(1,job.expires-Date.now()),focusLabel);
     }
     if(checking)return schedule(job,350,checkingLabel);
-    if(++job.retries<=12)return schedule(job,500,busyLabel);
-    finish(job,t('Still busy or unable to verify the conversation. Choose Check now.','仍有任务或无法核对对话，可选择「立即检查并切换」。'));
+    const why=switchReason(job.backend.blocker())||job.waitReason||busyLabel;
+    if(++job.retries<=12)return schedule(job,500,why);
+    finish(job,why+t('. Choose Check now to retry.','。可选择「立即检查并切换」重试。'));
     if(!stopped&&!disposed)win.showWarningMessage('Switchboard · '+lastResult);
   }
   async function evaluate(job){
@@ -420,7 +512,11 @@ function runtime(v,ctx,root,store){
       try{return !!captureView(viewFile,thread)}catch{return false}
     };
     if(sidebar==='mismatch')return finish(job,t('Verify the sidebar account first','请先核对侧栏账号'));
-    if(!visible())return reschedule(job);
+    if(!visible()){
+      job.waitReason=t('Waiting for the original conversation','等待原对话显示');
+      return reschedule(job);
+    }
+    job.waitReason=undefined;
     checking=true;job.paused=false;
     let switching=false,retry=false;
     const opened=new Set();
@@ -446,16 +542,16 @@ function runtime(v,ctx,root,store){
       switching=working=true;phase=t('Switching to ','切换至 ')+result.slot;render();
       const serial=router.activity;
       const reopened=await commit(result.slot,approved.homes.get(result.slot),threads=>
-        (thread?threads.length===1&&threads[0].id===thread:job.initial&&!threads.length)&&result.eligible()&&visible());
+        (thread?threads.length===1&&threads[0].id===thread:job.initial&&!threads.length)&&result.eligible()&&visible(),limited);
       finish(job,t('Auto switched to ','已自动切换到 ')+slot);
-      if(reopened&&!job.deferred&&!stopped&&!disposed&&limited&&approved.continuation!=='off')
+      if(router.lastSwitch?.limitedGoal){
+        lastResult+=t(' · Goal paused. Review it in Codex before resuming.',' · 持续任务保持暂停，请在 Codex 核对后手动恢复。');
+      }else if(reopened&&!job.deferred&&!stopped&&!disposed&&limited&&approved.continuation!=='off')
         void followUp(job,approved,visible,router.current,serial);
       if(!stopped&&!disposed)win.showInformationMessage('Switchboard · '+lastResult);
     }catch(e){
       if(!valid()||(!switching&&e.message==='busy')){retry=true;return}
-      const reason={queued:t('Message queued','有排队消息'),goal:t('Active goal','持续任务未结束'),
-        terminal:t('Background command running','后台命令未结束'),multiple:t('Several conversations loaded','加载了多条对话'),
-        threadError:t('Unconfirmed error state','无法核对异常对话状态'),busy:t('Task or approval pending','任务或批准未完成')}[e.message];
+      const reason=switchReason(e.message==='busy'?(backend.blocker()||'busy'):e.message);
       finish(job,t('Auto switch skipped · ','已跳过自动切换 · ')+(reason||t('Check usage and sign-in','请核对额度和登录状态')));
       win.showWarningMessage('Switchboard · '+lastResult);
     }finally{
@@ -476,15 +572,31 @@ function runtime(v,ctx,root,store){
         if(!checking)reschedule(pending);
       }
     }else if(pending&&!checking)schedule(pending,350,checkingLabel);
-  }),{dispose:()=>clearTimeout(waiting)});
-  async function commit(k,dir,guard){
+  }),{dispose:()=>{clearTimeout(waiting);clearTimeout(warmTimer)}});
+  async function commit(k,dir,guard,interrupted=false){
     slot=await router.change(k,dir,guard);
+    if(warmBackend===router.current)warmBackend=undefined;
     if(auto&&!auto.homes.has(slot))disable();
-    sidebar='pending';monitor.start();
+    const move=router.lastSwitch;
     notice=undefined;
     try{await ctx.workspaceState.update(pref,{id,slot})}
     catch{win.showWarningMessage(t('Switched, but the window choice could not be saved. Check the account after reload.','切换成功，但未保存窗口选择。重载后请核对账号。'))}
-    if(!stopped&&!disposed)return await sync();
+    if(stopped||disposed)return;
+    const visible=()=>{try{return !!captureView(viewFile,move.thread)}catch{return false}};
+    // A hard quota error can leave an old disabled composer. Always refresh it.
+    if(!interrupted&&!move.failed&&!move.limitedGoal&&v.workspace.getConfiguration('codexGlobal').get('smartView',true)&&canKeepView(move)&&visible()){
+      const decision=await viewDecision(router,move,()=>{monitor.poll();return sidebar},()=>win.state.focused,visible);
+      if(decision==='cancel')return;
+      if(decision==='keep'){
+        move.recoverUntil=Date.now()+8000;
+        if(sidebar==='pending')sidebar='read';
+        return true;
+      }
+    }
+    if(!stopped&&!disposed&&router.activity===move.activity&&win.state.focused){
+      sidebar='pending';monitor.start();
+      return await sync();
+    }
   }
   async function sample(){
     const b=router?.current;
@@ -522,7 +634,9 @@ function runtime(v,ctx,root,store){
         if(stopped)return;
         router=new Router({onTurn,wantsContinuation:()=>['ask','send'].includes(auto?.continuation),initial:slot,home,output:m=>socket.write(JSON.stringify(m)+'\n'),end:stop,
           spawn:(k,h,msg,exit)=>spawnServer(getCli(),args,root,h,v.workspace.getConfiguration('http').get('proxy'),msg,exit),
-          check:async(a,b)=>{for(const s of [a,b])await store('verify',s.slot,s.home)}
+          onCommit:()=>{sidebar='pending';monitor.start()},
+          check:(a,b)=>store('verifyPair',a.slot,'',b.slot),
+          recheck:a=>store('verify',a.slot,a.home)
         });
         lines(socket,m=>router.input(m),stop);
         socket.write('+');
@@ -539,7 +653,7 @@ function runtime(v,ctx,root,store){
     if(!connected||working)return;
     if(router.current.invalid||router.current.unsupported)return leave(false);
     if(!router.current.idle()){
-      const busy=t('Finish all tasks and approvals first.','请先结束任务和待批准操作。');
+      const busy=switchReason(router.current.blocker())||busyLabel;
       if(!auto)return win.showInformationMessage(busy);
       const current=auto,off=autoLabel();
       if(await win.showInformationMessage(busy,off)===off&&current===auto&&!disposed)disable();
@@ -559,17 +673,18 @@ function runtime(v,ctx,root,store){
       if(pick.sync){
         const ok=t('Refresh views','刷新视图');
         if(await win.showWarningMessage(syncLabel+'?',{modal:true,detail:scope},ok)===ok&&!stopped&&!disposed){
-          monitor.start();await sync();
+          if(router.lastSwitch)delete router.lastSwitch.recoverUntil;
+          sidebar='pending';monitor.start();await sync();
         }
         return;
       }
       if(!await confirmSwitch(win,pick.label,scope)||stopped||disposed)return;
       const dir=await prepare(pick.slot);
       await commit(pick.slot,dir);
+      if(router.lastSwitch?.limitedGoal)win.showInformationMessage(switchReason('goalLimited'));
       manual=!!auto;
     }catch(e){
-      const reasons={threadError:t('Cannot verify that the errored conversation has stopped. Check the conversation or leave the preview.','对话异常，无法确认任务已结束。请检查对话或退出免重载模式。'),busy:t('Finish all tasks first.','请先结束所有任务。'),multiple:t('More than one conversation is loaded.','有多条对话处于加载状态。'),queued:t('A message is queued.','存在排队消息。'),goal:t('Finish the active goal first.','请先结束持续任务。'),terminal:t('Stop background commands first.','请先结束后台命令。')};
-      if(!stopped)win.showWarningMessage('Switchboard · '+(reasons[e.message]||t('Switch failed. Check sign-in and use the regular switch.','切换失败，请核对登录或使用常规切换。'))+t(' Current account ',' 当前账号 ')+slot);
+      if(!stopped)win.showWarningMessage('Switchboard · '+(switchReason(e.message==='busy'?(router.current.blocker()||'busy'):e.message)||t('Switch failed. Check sign-in and use the regular switch.','切换失败，请核对登录或使用常规切换。'))+t(' Current account ',' 当前账号 ')+slot);
     }finally{
       working=false;
       if(!disposed&&!stopped){
@@ -599,4 +714,4 @@ function runtime(v,ctx,root,store){
   ctx.subscriptions.push({dispose:()=>clearInterval(timer)});
   return true;
 }
-module.exports={runtime,own,confirmSwitch,lookupResult,lookupMonitor,refreshViews,captureView,viewStatus,returnToView};
+module.exports={canRecoverView,canKeepView,viewDecision,switchReason,runtime,own,confirmSwitch,lookupResult,lookupMonitor,refreshViews,captureView,viewStatus,returnToView};

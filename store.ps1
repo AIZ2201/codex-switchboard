@@ -138,6 +138,19 @@ try {
         }
         if ($Action -ne 'switch') {Write-Output ($Expected+'|');return}
     }
+    # Check both ends of the same handoff under one vault lock.
+    if ($Action -eq 'verifyPair') {
+        if ($Expected -ceq $Target) {throw 'duplicate'}
+        foreach($letter in @($Expected,$Target)) {
+            if ($letter -cnotin $slots) {throw 'wrongslot'}
+            $dir=Get-PinHome $letter
+            Assert-SlotPath $dir
+            $candidate=Identify-Login ([IO.File]::ReadAllText((Join-Path $dir 'auth.json'),$enc))
+            if ((Identify-Login $state.$letter) -cne $candidate) {throw 'wrongslot'}
+        }
+        Write-Output ($Expected+'|')
+        return
+    }
     if ($Action -eq 'verify') {
         $candidate=Identify-Login ([IO.File]::ReadAllText((Join-Path $LoginDir 'auth.json'),$enc))
         if ($Expected -cnotin $slots -or (Identify-Login $state.$Expected) -cne $candidate) {throw 'wrongslot'}

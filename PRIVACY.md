@@ -12,6 +12,7 @@ Switchboard reads and replaces the active Codex file sign-in to switch accounts.
 
 - The active `auth.json` and independent copies under `%LOCALAPPDATA%\CodexWindowAccounts` contain sensitive tokens. They do not receive the vault's additional encryption. **Refresh all** and window switching can create these copies. Temporary browser login folders are cleaned up after the operation when possible.
 - Usage checks store a recognized plan type when available, percentages, durations, reset and sample times, and a local revision in `codex-switch-usage-*.json`. VS Code stores preferences, per-window selection and related state. Local marker files can contain a process ID or a sync fingerprint.
+- With automatic switching enabled, Switchboard may initialize a standby Codex CLI process for an approved account. Initialization does not send the conversation to that process. Disable this with `codexGlobal.prewarm`. To decide whether to keep a view, Switchboard compares email addresses and plan types in memory.
 - After a live switch or manual sync, Switchboard checks new entries in this window’s local Codex log for account lookup failures and recovery. During each live switch or manual refresh, it also checks recent activity and startup markers to match the one loaded local thread to the active view. It passes the thread ID to the official Codex extension through a VS Code link scoped to the current window. Switchboard does not persist the ID or forward the log lines. The warning depends on the official extension’s log format and availability.
 - In-place mode inspects extension activation markers in the local extension host log, shares local session files and the conversation index, links resources such as skills and rules, and can copy configuration and instruction files. These files may contain private data. Resuming a thread may send its context to the service under the newly selected account.
 - The extension has no publisher-operated server or analytics. Sign-in, account refresh, usage checks and Codex requests use the official CLI or Codex extension and may contact their services. Those services and VS Code have separate privacy settings.
@@ -30,6 +31,7 @@ Report issues through [GitHub](https://github.com/AIZ2201/codex-switchboard/issu
 
 - 当前的 `auth.json` 和 `%LOCALAPPDATA%\CodexWindowAccounts` 中的独立副本包含敏感令牌，不享有账号库的额外加密。刷新全部额度和窗口切换都可能创建副本。浏览器登录结束后插件会尝试清理临时目录。
 - `codex-switch-usage-*.json` 保存可识别的套餐类型（如有）、额度百分比、周期、重置时间、采样时间和本地版本标记。VS Code 保存偏好和窗口选择。本地标记文件可能包含进程号或同步指纹。
+- 开启自动切换后，扩展可能为已授权的备用账号提前启动 Codex CLI 进程。初始化时不会向该进程发送对话内容。可通过 `codexGlobal.prewarm` 关闭预热。为判断能否保留原界面，扩展会在内存中比对邮箱与套餐。
 - 免重载切换或手动同步后，扩展会在本机检查当前窗口 Codex 日志中新出现的账号查询错误与恢复标记，不保存或上传日志内容。每次免重载切换或手动刷新视图时，还会检查近期的对话活动与启动标记，将当前视图与唯一加载的本地对话核对。扩展通过限定在当前窗口的 VS Code 链接将对话 ID 交给官方 Codex 扩展，不另行保存该 ID。提示依赖官方扩展的日志格式及可用性。
 - 原窗口模式检查扩展宿主日志中的启动标记，共享本地对话、索引、技能与规则，并可能复制配置和指令文件。续聊时，新账号可能将原对话上下文发给服务端。请确认相关数据允许跨账号使用。
 - 扩展没有发布者运营的后端或统计服务。登录、刷新、额度查询和对话通过官方 CLI 或 Codex 扩展进行，可能访问其在线服务。相关服务和 VS Code 各自有独立隐私设置。

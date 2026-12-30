@@ -11,7 +11,7 @@ fs.copyFileSync=(f,d,flags)=>f===stub?fs.writeFileSync(d,'mock',{flag:'wx'}):cop
 async function check(){
   for(const lang of ['zh-cn','en']){
     require('./locale').setLanguage(lang);
-    const action=lang==='en'?'Switch and refresh views':'切换并刷新视图';
+    const action=lang==='en'?'Switch account':'切换账号';
     for(const result of [undefined,'Switch','确认切换',action]){
       const win={showWarningMessage:async(title,options,...actions)=>{
         assert(title.includes('B'));assert(options.modal&&options.detail.includes('scope'));
@@ -20,7 +20,28 @@ async function check(){
       assert.equal(await confirmSwitch(win,'B','scope'),result===action);
     }
   }
-  console.log('PASS single refresh action, cancel and obsolete action rejection');
+  console.log('PASS single switch action, cancel and obsolete action rejection');
+  const {viewDecision,canKeepView,canRecoverView}=require('./live');
+  const move={thread:'local',from:'plus',to:'plus',differentEmail:true,reads:1,epoch:0,activity:2};
+  const ui={viewReads:2,authEpoch:0,idle:()=>true,threads:new Map([['local',{}]])};
+  const state={current:ui,activity:2};
+  const decide=(status='pending',focused=true)=>viewDecision(state,move,()=>status,()=>focused,()=>true,async()=>{});
+  assert.equal(await decide(),'keep');
+  assert.equal(await decide('mismatch'),'refresh');
+  assert.equal(await decide('ok',false),'cancel');
+  ui.viewReads=1;assert.equal(await decide('ok'),'refresh');
+  state.lastSwitch=move;move.recoverUntil=500;move.queue=ui.queueEpoch=1;
+  assert(canRecoverView(state,move,true,true,400));
+  for(const args of [[true,true,501],[true,false,400],[false,true,400]])
+    assert(!canRecoverView(state,move,...args));
+  assert(!canRecoverView({...state,activity:3},move,true,true,400));
+  assert(!canRecoverView(state,{...move},true,true,400));
+  ui.queueEpoch++;assert(!canRecoverView(state,move,true,true,400));
+  ui.queueEpoch--;ui.authEpoch++;assert(!canRecoverView(state,move,true,true,400));
+  assert(canKeepView({...move,from:'pro',to:'pro'}));
+  for(const diff of [{to:'pro'},{differentEmail:false},{from:'team',to:'team'},{thread:null}])
+    assert(!canKeepView({...move,...diff}));
+  console.log('PASS view eligibility, client read, stale lookup, account mismatch and focus loss');
   const miss='[chatgpt-account-lookup] completed authenticatedAccountPresent=false failureType=current_account_mismatch result=failed\n';
   const ok='[chatgpt-account-lookup] completed authenticatedAccountPresent=true result=succeeded\n';
   assert.equal(lookupResult('unrelated failureType=current_account_mismatch'),undefined);
@@ -75,6 +96,7 @@ async function check(){
   const router={current:b},sync=()=>refreshViews(router,async(...args)=>calls.push(args),command=>calls.push(command));
   await sync();
   assert.deepEqual(calls,[['verify','B','b'],'workbench.action.webview.reloadWebviewAction']);
+  await assert.rejects(refreshViews(router,async()=>{},command=>calls.push(command),{beforeReload:()=>false}),/changed/);
   idle=false;await assert.rejects(sync(),/busy/);
   idle=true;b.inspect=async()=>{idle=false};await assert.rejects(sync(),/busy/);
   idle=true;b.inspect=async()=>{throw Error('queued')};await assert.rejects(sync(),/queued/);

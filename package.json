@@ -2,7 +2,7 @@
   "name": "codex-switchboard",
   "displayName": "Codex Switchboard",
   "description": "%description%",
-  "version": "0.11.2",
+  "version": "0.12.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/AIZ2201/codex-switchboard.git"
@@ -27,6 +27,18 @@
     "configuration": {
       "title": "Codex Switchboard",
       "properties": {
+        "codexGlobal.smartView": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%smartView%"
+        },
+        "codexGlobal.prewarm": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%prewarm%"
+        },
         "codexGlobal.autoContinue": {
           "type": "string",
           "enum": ["off", "ask", "send"],

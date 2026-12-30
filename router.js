@@ -51,7 +51,8 @@ function spawnServer(cli,args,root,home,proxy,onMessage,onExit){
 class Backend{
   constructor(router,slot,home){
     this.router=router;this.slot=slot;this.home=home;
-    this.pending=new Map();this.client=new Map();this.requests=new Set();
+    this.pending=new Map();this.client=new Map();this.requests=new Map();
+    this.queueEpoch=0;this.authEpoch=0;this.viewReads=0;
     this.options=new Map();this.observed=new Map();this.exhausted=new Set();this.running=new Set();this.threads=new Map();this.detaching=new Set();
     this.process=router.spawn(slot,home,m=>this.receive(m),()=>this.exit());
   }
@@ -91,9 +92,19 @@ class Backend{
       this.client.delete(key(m.id));
       if(!method||this!==r.current)return;
       if(method==='initialize'&&!m.error)this.ready=true;
+      // Only a reply to the client (never an internal probe) can confirm a reread.
+      if(method==='account/read'&&!m.error&&this.identity&&this.email){
+        const a=m.result?.account;
+        if(a?.type==='chatgpt'&&a.email===this.email&&a.planType===this.plan)this.viewReads++;
+      }
       if(/^thread\/(resume|start|fork)$/.test(method))this.track(m.result?.thread);
       if(method==='turn/start'&&m.result?.turn?.status==='inProgress')this.running.add(m.result.turn.id);
     }
+    // A cancelled server request may never get a reply from the renderer.
+    if(m.method==='serverRequest/resolved'&&d?.requestId!=null&&d.threadId&&
+        this.requests.get(key(d.requestId))===d.threadId)this.requests.delete(key(d.requestId));
+    if(m.method==='thread/queue/changed')this.queueEpoch++;
+    if(m.method==='account/updated')this.authEpoch++;
     if(m.method==='thread/started')this.track(d.thread);
     // A quota failure leaves the thread in systemError even after turn/completed.
     // Track only the latest terminal result. A zero usage snapshot or an error
@@ -139,7 +150,7 @@ class Backend{
         this.unsupported=true;
         return;
       }
-      this.requests.add(key(m.id));
+      this.requests.set(key(m.id),d?.threadId);
     }
     if(this===r.current&&!r.stopped){
       if(m.method==='account/updated'&&this.identity&&!r.moving)this.verifyIdentity();
@@ -148,32 +159,53 @@ class Backend{
     }
   }
   track(t){if(t?.id&&!t.ephemeral)this.threads.set(t.id,{id:t.id,cwd:t.cwd})}
-  idle(){
-    return this.ready&&!this.dead&&!this.unsupported&&!this.checking&&!this.invalid&&!this.running.size&&!this.requests.size&&
-      ![...this.client.values()].some(x=>!safeRead.test(x));
+  blocker(){
+    if(this.dead||!this.ready)return 'offline';
+    if(this.invalid)return 'identity';
+    if(this.unsupported)return 'unsupported';
+    if(this.checking)return 'checking';
+    if(this.requests.size)return 'approval';
+    if(this.running.size)return 'running';
+    if([...this.client.values()].some(x=>!safeRead.test(x)))return 'pending';
   }
+  idle(){return !this.blocker()}
   async verifyIdentity(){
+    if(this.checking)return;
     this.checking=true;
-    try{await this.identify()}catch{this.invalid=true}
+    try{
+      await this.identify(true);
+    }catch{this.invalid=true}
     finally{this.checking=false}
   }
-  async identify(){
-    const a=(await this.call('account/read',{refreshToken:false})).account;
-    const sessions=await this.call('accountSession/list',{refreshWorkspaceMetadata:false});
-    const active=sessions.sessions.filter(s=>s.isActive);
-    const who=active[0]?.userId||a?.email;
-    if(active.length!==1||!who||a?.type!=='chatgpt'||!active[0]?.sessionId)handoffError('identity');
-    const id=JSON.stringify([who,active[0].sessionId,active[0].selectedWorkspaceAccountId]);
-    if(this.identity&&this.identity!==id){this.invalid=true;handoffError('identity')}
-    this.identity=id;this.who=who;this.plan=a.planType;
+  async identify(allowRetry=!this.identity){
+    // The first account/read can itself cause account/updated. Discard a
+    // mixed snapshot and require a complete, quiet pair of reads. A handoff
+    // with an established identity must still abort on any concurrent change.
+    const attempts=allowRetry?3:1;
+    for(let attempt=0;attempt<attempts;attempt++){
+      const authStamp=this.authEpoch;
+      if(attempt&&!this.identity&&this.router.recheck)await this.router.recheck(this);
+      const a=(await this.call('account/read',{refreshToken:false})).account;
+      const sessions=await this.call('accountSession/list',{refreshWorkspaceMetadata:false});
+      if(authStamp!==this.authEpoch)continue;
+      const active=sessions.sessions.filter(s=>s.isActive);
+      const who=active[0]?.userId||a?.email;
+      if(active.length!==1||!who||a?.type!=='chatgpt'||!active[0]?.sessionId)handoffError('identity');
+      const id=JSON.stringify([who,active[0].sessionId,active[0].selectedWorkspaceAccountId]);
+      if(this.identity&&this.identity!==id){this.invalid=true;handoffError('identity')}
+      this.identity=id;this.who=who;this.plan=a.planType;this.email=a.email;
+      return;
+    }
+    handoffError('changed');
   }
   async loaded(){
     const list=await this.call('thread/loaded/list',{limit:100});
     if(!Array.isArray(list.data)||list.nextCursor)handoffError();
     return list.data;
   }
-  async inspect(){
+  async inspect(allowLimitedGoal=false){
     if(!this.idle())handoffError();
+    const stamp=this.queueEpoch;
     let ids=await this.loaded();
     let live=ids.filter(id=>this.threads.has(id));
     // A webview refresh can briefly leave an extra thread loaded. Only
@@ -185,21 +217,27 @@ class Backend{
       if(ids.length!==1||!live.includes(ids[0])||!this.threads.has(ids[0]))handoffError('multiple');
       live=ids;
     }
+    let paused;
     for(const id of ids){
       const {thread:t}=await this.call('thread/read',{threadId:id,includeTurns:false});
-      if(t.status?.type==='active')handoffError();
+      if(t?.id!==id||!['active','idle','systemError'].includes(t.status?.type))handoffError('unknownStatus');
+      if(t.status.type==='active')handoffError();
       if(t.status?.type==='systemError'&&(!this.exhausted.has(id)||t.id!==id))handoffError('threadError');
       if(t.ephemeral)continue;
       if(!this.threads.has(id))handoffError();
-      const {data}=await this.call('thread/queue/list',{threadId:id,limit:1});
-      if(!Array.isArray(data)||data.length)handoffError('queued');
+      const {data,nextCursor}=await this.call('thread/queue/list',{threadId:id,limit:1});
+      if(!Array.isArray(data)||data.length||nextCursor)handoffError('queued');
       const goal=await this.call('thread/goal/get',{threadId:id});
-      if(goal.goal&&goal.goal.status!=='complete'&&goal.goal.status!=='completed')handoffError('goal');
+      if(goal.goal?.status==='usageLimited'){
+        if(!allowLimitedGoal||goal.goal.threadId!==id||!Number.isFinite(goal.goal.updatedAt))handoffError('goalLimited');
+        paused=goal.goal.updatedAt;
+      }else if(goal.goal!==null&&!['complete','completed'].includes(goal.goal?.status))handoffError('goal');
       const bg=await this.call('thread/backgroundTerminals/list',{threadId:id});
       if(Object.values(bg).some(v=>Array.isArray(v)&&v.length))handoffError('terminal');
     }
+    if(stamp!==this.queueEpoch)handoffError('queued');
     if(!this.idle()||live.some(id=>!this.threads.has(id)))handoffError();
-    return live.map(id=>this.threads.get(id));
+    return live.map(id=>({...this.threads.get(id),paused}));
   }
   async release(thread){
     const id=thread.id;
@@ -216,7 +254,7 @@ class Backend{
   }
   async resume(thread){
     const t=(await this.call('thread/resume',{threadId:thread.id,cwd:thread.cwd,excludeTurns:true})).thread;
-    if(!t||t.id!==thread.id||t.ephemeral||t.status?.type==='active')handoffError('resume');
+    if(!t||t.id!==thread.id||t.ephemeral||!['idle','systemError'].includes(t.status?.type))handoffError('resume');
     this.track(t);
   }
 }
@@ -252,15 +290,25 @@ class Router{
     this.current.forward(m);
   }
   refuse(m,message){if(m.id!=null)this.output({id:m.id,error:{code:-32000,message}})}
+  // Warm only the transport. No quota requests, conversation or prompts.
+  async prime(slot,home){
+    if(this.stopped||!this.init||slot===this.current.slot)handoffError();
+    let b=this.pool.get(slot);
+    if(!b||b.dead){
+      b=this.open(slot,home);
+      b.starting=b.call('initialize',this.init).then(()=>{
+        b.send({method:'initialized'});b.ready=true;
+      }).catch(err=>{b.close();throw err});
+    }
+    if(b.home!==home)handoffError('identity');
+    await b.starting;
+    if(this.stopped||b.dead||!b.ready)handoffError('offline');
+    return b;
+  }
   async candidate(slot,home){
     if(this.stopped||!this.init||slot===this.current.slot)handoffError();
-    let next=this.pool.get(slot);
+    const next=await this.prime(slot,home);
     try{
-      if(!next||next.dead){
-        next=this.open(slot,home);
-        await next.call('initialize',this.init);
-        next.send({method:'initialized'});next.ready=true;
-      }
       await next.identify();
       return next;
     }catch(e){next?.close();throw e}
@@ -268,41 +316,67 @@ class Router{
   async change(slot,home,guard){
     const old=this.current;
     if(this.moving||this.stopped||!old.idle()||old.slot===slot||!this.init)handoffError();
+    const oldAuth=old.authEpoch,oldQueue=old.queueEpoch;
+    this.lastSwitch=undefined;
     this.moving=true;
     let next,leaving,detached=false;
     try{
-      const threads=await old.inspect();
-      await old.identify();
+      const threads=await old.inspect(true);
       next=await this.candidate(slot,home);
+      const targetAuth=next.authEpoch,targetQueue=next.queueEpoch;
+      await old.identify();
+      const stable=()=>{
+        if(old.queueEpoch!==oldQueue||next.queueEpoch!==targetQueue)handoffError('queued');
+        if(old.authEpoch!==oldAuth||next.authEpoch!==targetAuth)handoffError('changed');
+      };
       if(next.who===old.who)handoffError('identity');
       if(!next.idle()||(await next.loaded()).length)handoffError('busy');
       await this.check(old,next);
       if(!old.idle()||!next.idle()||this.stopped)handoffError();
-      const confirmed=await old.inspect();
-      if(confirmed.length!==threads.length||confirmed[0]?.id!==threads[0]?.id)handoffError('changed');
+      const confirmed=await old.inspect(true);
+      if(confirmed.length!==threads.length||confirmed[0]?.id!==threads[0]?.id||confirmed[0]?.paused!==threads[0]?.paused)handoffError('changed');
       if(guard&&!guard(confirmed))handoffError('changed');
+      stable();
       leaving=threads[0];
+      const failed=!!leaving&&old.exhausted.has(leaving.id);
       if(leaving){
         await old.release(leaving);detached=true;
+        stable();
         await next.resume(leaving);
+        if(leaving.paused!=null){
+          const {goal}=await next.call('thread/goal/get',{threadId:leaving.id});
+          if(goal?.status!=='usageLimited'||goal.threadId!==leaving.id||goal.updatedAt!==leaving.paused)handoffError('goalLimited');
+        }
         await next.identify();
       }
-      if(!old.idle()||!next.idle()||this.stopped)handoffError('changed');
+      stable();
+      if(!old.idle()||!next.idle()||this.stopped||(guard&&!guard(confirmed)))handoffError('changed');
       for(const [id] of old.client){
         this.output({id:JSON.parse(id),error:{code:-32000,message:'Switchboard: account changed, retry read.'}});
       }
       old.client.clear();
+      this.lastSwitch={thread:leaving?.id,limitedGoal:leaving?.paused!=null,failed,from:old.plan,to:next.plan,
+        differentEmail:!!old.email&&!!next.email&&old.email!==next.email,
+        reads:next.viewReads,epoch:next.authEpoch,queue:next.queueEpoch,activity:this.activity};
       this.current=next;
+      this.onCommit?.();
       this.output({method:'account/updated',params:{authMode:'chatgpt',planType:next.plan}});
       return next.slot;
     }catch(err){
-      if(next&&next!==this.current)next.close();
+      if(next&&next===this.current){this.stop();handoffError('recovery')}
+      if(next)next.close();
       if(leaving){
         try{
           if(!detached||this.stopped)handoffError('detach');
+          await old.identify();
           await old.resume(leaving);
           await old.identify();
+          if(!old.idle()||!(await old.loaded()).includes(leaving.id))handoffError('recovery');
+          if(this.recheck)await this.recheck(old);
         }catch{this.stop();handoffError('recovery')}
+      }
+      if(!leaving&&old.authEpoch!==oldAuth&&!this.stopped){
+        try{await old.identify()}catch{this.stop();handoffError('recovery')}
       }
       throw err;
     }finally{this.moving=false}

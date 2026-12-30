@@ -1,5 +1,21 @@
 # Changes
 
+## 0.12.1 · 2026-12-30
+
+- Fix live switching disconnecting during startup when Codex reports an account update during its first identity check. Switchboard retries the check up to twice and still rejects an unstable or mismatched login.
+- 修复进入免重载模式时，Codex 在首次身份核验期间发出账号更新通知导致连接断开的问题。扩展最多重新核验两次，账号不匹配或状态持续变化时仍会停止连接。
+
+## 0.12.0 · 2026-12-30
+
+- Clear resolved approval requests and recheck queued messages, account changes and thread status before switching. Verify recovery if a handoff fails.
+- Keep the view when switching between eligible Plus accounts or Pro accounts. Fall back to a refresh after a usage error or an unconfirmed switch. See `codexGlobal.smartView`.
+- Prewarm an approved alternative in automatic mode (`codexGlobal.prewarm`). Leave usage-limited goals paused for manual review.
+- 已处理的批准请求不再阻止切换。切换前复查排队消息、账号变动和对话状态，切换失败后核对原对话是否恢复。
+- 同为 Plus 或同为 Pro 的账号满足条件时可保留原界面。额度中断或无法核对新账号时回退到刷新视图。
+- 自动模式支持提前启动已授权的备用账号。因额度暂停的持续目标由用户确认恢复。
+
+免重载、自动切换和续接仍为实验性功能，默认关闭。遇到问题请[提交 Issue](https://github.com/AIZ2201/codex-switchboard/issues/new)，并隐去账号和对话信息。
+
 ## 0.11.2 · 2026-12-30
 
 - Since 0.8.0, Switchboard adds quota alerts and account recommendations. Live switching, automatic switching and continuation are experimental and off by default. See the [demos](README.md#automatic-switching) and [report issues](https://github.com/AIZ2201/codex-switchboard/issues/new).

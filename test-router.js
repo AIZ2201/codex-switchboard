@@ -33,12 +33,12 @@ function setup(opts={}){
         const reply=result=>queueMicrotask(()=>receive({id:m.id,result}));
         switch(m.method){
           case 'initialize':return reply({});
-          case 'account/read':return reply({account:{type:'chatgpt',planType:'plus'}});
+          case 'account/read':return reply({account:{type:'chatgpt',email:slot+'@example.invalid',planType:'plus'}});
           case 'accountSession/list':return reply({sessions:[{isActive:true,userId:opts.duplicate?'x':slot,sessionId:slot}]});
           case 'thread/loaded/list':return reply({data:[...s.ids]});
           case 'thread/read':return reply({thread});
           case 'thread/queue/list':return reply({data:opts.queue?[{}]:[]});
-          case 'thread/goal/get':return reply({goal:opts.goal?{status:'active'}:null});
+          case 'thread/goal/get':return reply({goal:opts.goals?.[slot]??(opts.goal?{status:'active'}:null)});
           case 'thread/backgroundTerminals/list':return reply({terminals:opts.terminal?[{}]:[]});
           case 'thread/unsubscribe':
             s.ids.delete(m.params.threadId);
@@ -62,6 +62,54 @@ function setup(opts={}){
   return {r:router,output,writes,sessions};
 }
 async function run(){
+  for(const slot of ['A','B']){
+    const {r,sessions}=setup();await tick();
+    const backend=slot==='A'?r.current:await r.prime('B','b');
+    let reads=0,checks=0,lists=0;
+    r.recheck=async b=>{assert.equal(b,backend);checks++};
+    const call=backend.call.bind(backend);
+    backend.call=async(method,params)=>{
+      const result=await call(method,params);
+      if(method==='account/read'&&++reads===1){
+        sessions[slot].receive({method:'account/updated',params:{authMode:'chatgpt'}});
+        result.account.email='discard@example.invalid';
+      }
+      if(method==='accountSession/list')lists++;
+      return result;
+    };
+    if(slot==='A')await backend.identify();else await r.candidate('B','b');
+    assert.equal(backend.email,slot+'@example.invalid');
+    assert.deepEqual([reads,lists,checks],[2,2,1]);
+    assert(backend.idle());r.stop();
+  }
+  for(const mode of ['storm','wrongSlot','newSession','handoff','burst']){
+    const {r,sessions}=setup();await tick();
+    const b=r.current,call=b.call.bind(b);
+    if(!['storm','wrongSlot'].includes(mode))await b.identify();
+    const original=b.identity;
+    let count=0;
+    const update=()=>sessions.A.receive({method:'account/updated',params:{}});
+    b.call=async(method,params)=>{
+      const result=await call(method,params);
+      if(method==='accountSession/list'){
+        count++;
+        if(count===1||mode==='storm')update();
+        if(mode==='newSession')result.sessions[0].sessionId='other';
+      }
+      return result;
+    };
+    if(mode==='wrongSlot')r.recheck=async()=>{throw Error('wrongslot')};
+    if(mode==='newSession'||mode==='burst'){
+      update();assert(b.checking);await tick();
+      assert.equal(count,2);assert(!b.checking);
+      assert.equal(!!b.invalid,mode==='newSession');
+    }else{
+      await assert.rejects(b.identify(),mode==='wrongSlot'?/wrongslot/:/changed/);
+      assert.equal(count,mode==='storm'?3:1);
+    }
+    assert.equal(b.identity,original);r.stop();
+  }
+  console.log('PASS startup updates, bounded retries, slot verification, session mismatch and handoff guard');
   {
     const {r,sessions,writes}=setup();await tick();
     const events=[];
@@ -141,6 +189,60 @@ async function run(){
     }else assert.equal(await change,'B');
     transient.r.stop();
   }
+  for(const variant of ['id','other','unanswered','resolved','second']){
+    const {r,sessions}=setup();await tick();
+    const emit=sessions.A.receive;
+    const ask=id=>emit({method:'item/tool/requestUserInput',id,params:{threadId:'local'}});
+    ask(0);if(variant==='second')ask(2);
+    if(variant!=='unanswered')emit({method:'serverRequest/resolved',params:{
+      requestId:variant==='id'?'0':0,threadId:variant==='other'?'other':'local'}});
+    if(variant==='resolved')assert.equal(await r.change('B','b'),'B');
+    else{assert.equal(r.current.blocker(),'approval');await assert.rejects(r.change('B','b'),/busy/)}
+    r.stop();
+  }
+  const unknown=setup({status:'futureStatus'});await tick();
+  await assert.rejects(unknown.r.change('B','b'),/unknownStatus/);unknown.r.stop();
+  for(const method of ['thread/queue/changed','account/updated']){
+    const {r,sessions,writes}=setup();await tick();
+    const call=r.current.call.bind(r.current);let n=0;
+    r.current.call=async(m,p)=>{
+      const result=await call(m,p);
+      if(m==='thread/goal/get'&&++n===2)sessions.A.receive({method,params:{threadId:'local'}});
+      return result;
+    };
+    await assert.rejects(r.change('B','b'),/queued|changed/);
+    assert(!writes.some(x=>x[1]==='thread/unsubscribe'));r.stop();
+  }
+  for(const method of ['thread/queue/changed','account/updated']){
+    const {r,sessions,writes}=setup();await tick();
+    const identify=r.current.identify.bind(r.current);
+    r.current.identify=async()=>{
+      sessions.B.receive({method,params:{threadId:'local'}});
+      return identify();
+    };
+    await assert.rejects(r.change('B','b'),/queued|changed/);
+    assert(!writes.some(x=>x[1]==='thread/unsubscribe'));r.stop();
+  }
+  const warm=setup();await tick();
+  const [one,two]=await Promise.all([warm.r.prime('B','b'),warm.r.prime('B','b')]);
+  assert.equal(one,two);
+  assert.deepEqual(warm.writes.filter(x=>x[0]==='B').map(x=>x[1]),['initialize','initialized']);
+  await warm.r.change('B','b');
+  assert.equal(warm.r.current,one);assert.equal(one.viewReads,0);
+  warm.r.input({id:45,method:'account/read'});await tick();assert.equal(one.viewReads,1);
+  warm.r.stop();
+  for(const status of ['active','paused','blocked','budgetLimited','unknown','usageLimited','changed']){
+    const goal={status:status==='changed'?'usageLimited':status,threadId:'local',updatedAt:123};
+    const {r,writes}=setup({goals:{A:goal,B:status==='changed'?{...goal,updatedAt:456}:goal}});await tick();
+    if(status==='usageLimited'){
+      assert.equal(await r.change('B','b'),'B');assert(r.lastSwitch.limitedGoal);
+      await assert.rejects(r.current.inspect(),/goalLimited/);
+    }else{
+      await assert.rejects(r.change('B','b'),/goal/);assert.equal(r.current.slot,'A');
+    }
+    assert(!writes.some(x=>['turn/start','thread/goal/set'].includes(x[1])));r.stop();
+  }
+  console.log('PASS resolved requests, late events, prewarm reuse, UI reads and paused goal handoff');
   const failedQuota={method:'turn/completed',params:{threadId:'local',turn:{id:'limit',status:'failed',error:{codexErrorInfo:'usageLimitExceeded'}}}};
   for(const flag of ['ok','queue','goal','terminal','approval','running','other','unrelated','retry','errorOnly','noEvent']){
     const {r,sessions,writes}=setup({status:'systemError',[flag]:true});await tick();

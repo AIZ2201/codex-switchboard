@@ -63,7 +63,9 @@ Live switching changes the account in this window without reloading VS Code. Sav
 2. Wait for **Codex · Live A** in the status bar. The letter identifies the active account. Press **Ctrl+Alt+Shift+G** or click the status bar, choose an account and confirm.
 3. Wait for the new account letter before sending anything. Check the workspace, model and permissions. The next message may send earlier turns and project context to that account.
 
-Save drafts before confirming **Switch and refresh views**. Each switch refreshes all webviews in this window, including those of other extensions. If the sidebar still shows the previous account, choose **Sync Codex sidebar account** from the status bar menu before sending. Switchboard tries to reopen the active local conversation by ID in this window after the sidebar loads. Switching windows or opening another conversation cancels the return. If the conversation does not reopen, select it from history.
+Save drafts before choosing **Switch account**. When switching between two Plus accounts or two Pro accounts with different email addresses, Switchboard tries to keep the current conversation on screen. It checks that the Codex client has read the new account. Set `codexGlobal.smartView` to `false` to refresh views on every switch.
+
+When the plan changes, a turn hits a usage limit or the client does not confirm the account, Switchboard refreshes all webviews in this window, including those of other extensions. It tries to reopen the same local conversation by ID. Switching windows or navigating to another conversation cancels the return. If Codex reports a mismatch within eight seconds of keeping the view, Switchboard can refresh once while the original conversation is idle and visible. If the wrong account is still shown, choose **Sync Codex sidebar account** before sending another message.
 
 Use one idle local conversation. Finish pending approvals, queued messages, active goals and background commands first. By default, you confirm each switch. Manual refresh checks only the current account.
 
@@ -73,7 +75,7 @@ In a live window, click the status bar and choose **Enable auto switching…**. 
 
 - Switchboard checks the current account as soon as you enable automatic switching and after each successful turn. Select **Check now and switch if needed** to repeat this check without sending a message. If any reported allowance reaches or falls below its threshold, or Codex ends the turn with a usage limit error, Switchboard checks the selected alternatives. Manual and periodic refreshes cannot trigger a switch.
 - By default, the first account in priority order with all allowances above their thresholds wins. Change `codexGlobal.strategy` to use a different order. Switchboard skips unverified accounts and stays on the current account if none qualify.
-- Keep the conversation open. If the window loses focus, return within two minutes to retry the check. A deferred check, an initial check or a manual recheck never sends a follow-up. Hover over the status bar to see the last result. Switchboard checks for pending work, refreshes this window’s webviews and tries to reopen the same conversation. Wait for the status bar to update before sending anything.
+- Keep the conversation open. If the window loses focus, return within two minutes to retry the check. A deferred check, an initial check or a manual recheck never sends a follow-up. Hover over the status bar to see the last result. Switchboard checks for pending work before switching. Wait for the status bar to update before sending anything.
 
 *Both GIFs are for illustration only. They use fictional accounts, a sample project and simulated conversations, with switching sped up. GPT-5.4 is shown as an example. Check your Codex extension for the current interface and available models.*
 
@@ -82,6 +84,10 @@ In a live window, click the status bar and choose **Enable auto switching…**. 
 In this example, you switch from A to B. Switchboard checks B’s five-hour allowance, confirms that 0% remains and switches back to A. The window stays open, the draft is still in the original conversation, and nothing is sent. If every allowance on B is above zero, even below its threshold, Switchboard keeps B until the next turn ends.
 
 ![The status bar shows the quota check after you select B. Switchboard returns to A with the draft intact.](media/auto-switch.gif)
+
+**Standby account** — With automatic switching enabled, Switchboard can start one additional Codex CLI process in advance for the highest-priority alternative you approved. It uses extra memory. This step sends no chat messages. Switchboard still checks the account and its usage before switching. Set `codexGlobal.prewarm` to `false` to disable it.
+
+**Persistent goals** — If Codex paused the goal because of a usage limit, Switchboard checks that the same goal stays paused during the switch. Review it in Codex and resume it manually. Switchboard skips automatic continuation for these goals, even with `send` enabled. Other unresolved goals prevent switching.
 
 **Configure automatic continuation** — `codexGlobal.autoContinue` defaults to `off`. Choose `ask` for a prompt or `send` to send “继续” (continue) once. Re-enable automatic switching after changing this setting. This applies only after a confirmed usage limit error and a successful automatic switch. Completed turns never trigger another message, even at 0%. Continuing can share context, run tools with the previous turn’s supported permissions and consume quota. Continue manually if the permissions, sidebar or conversation cannot be verified.
 

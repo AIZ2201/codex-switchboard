@@ -1,4 +1,4 @@
-﻿const fs=require('fs'),path=require('path'),assert=require('assert/strict'),cp=require('child_process');
+const fs=require('fs'),path=require('path'),assert=require('assert/strict'),cp=require('child_process');
 const root=fs.mkdtempSync(path.join(require('os').tmpdir(),'codex-test-'));
 const b=path.join(root,'b'),file=path.join(root,'auth.json');
 process.env.LOCALAPPDATA=root;
@@ -45,6 +45,11 @@ try{
  assert.equal(run('reuse','A'),'A|');
  assert.equal(fs.readFileSync(fixedFile,'utf8'),fake('A',1));
  assert.equal(fs.readFileSync(file,'utf8'),fake('B',3));
+ assert.equal(run('verifyPair','A','C'),'A|');
+ assert.equal(run('verifyPair','A','A'),'error|duplicate');
+ fs.writeFileSync(fixedFile,fake('B',4));
+ assert.equal(run('verifyPair','A','C'),'error|wrongslot');
+ assert.equal(run('verifyPair','C','A'),'error|wrongslot');
  fs.writeFileSync(fixedFile,fake('A',4));
  assert.equal(run('sync','A'),'A|');
  const a2=run('switch',back);
